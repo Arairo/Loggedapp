@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #17211d;
+  --color-soft: #56635d;
+  --color-line: #d8dfdb;
+  --color-mat: #0b6549;
+  --color-mat-deep: #084a36;
+  --color-mat-wash: #edf5f1;
+  --color-fault: #a33a0a;
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  html { color: var(--color-ink); background: #fff; font-size: 100%; }
+  body { font-family: var(--font-sans); line-height: 1.55; }
+  h1, h2, h3 { line-height: 1.15; font-weight: 650; text-wrap: balance; }
+  h1 { font-stretch: 92%; letter-spacing: -0.015em; }
+  :focus-visible { outline: 3px solid var(--color-mat); outline-offset: 2px; }
+  ::placeholder { color: var(--color-soft); opacity: 1; }
+  button, summary, select, label:has(input) { cursor: pointer; }
+}
+
+@layer components {
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--color-line); border-radius: 6px; font-weight: 550; background: #fff; }
+  .btn:hover { border-color: var(--color-ink); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn-main { background: var(--color-mat); border-color: var(--color-mat); color: #fff; }
+  .btn-main:hover { background: var(--color-mat-deep); border-color: var(--color-mat-deep); }
+  .quiet { min-height: 2.25rem; color: var(--color-mat); font-weight: 550; text-decoration: underline; text-underline-offset: 3px; }
+  .quiet:hover { color: var(--color-mat-deep); }
+  .field { width: 100%; min-height: 2.75rem; padding: .55rem .75rem; border: 1px solid #87938d; border-radius: 6px; background: #fff; }
+  .link { color: var(--color-mat); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+}
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  html { font-size: 10.5pt; }
+}
