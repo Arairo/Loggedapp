@@ -1,0 +1,71 @@
+"use client";
+import { useRef, useState, useTransition } from "react";
+import { addStep, removeItem, savePlan, setNext, tickStep, type Result } from "@/app/projects/actions";
+import type { Step } from "@/lib/types";
+import { Tick } from "./icons";
+import { Sheet } from "./sheet";
+
+export function PlanText({ project, field, title, value, max, empty }: { project: string; field: "summary" | "plan"; title: string; value: string; max: number; empty: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<Result>(null);
+  const [busy, start] = useTransition();
+  return (
+    <section>
+      <div className="flex min-h-12 items-center justify-between"><h2>{title}</h2><button className="act" onClick={() => setDraft(value)}>{value ? "Change" : "Write it"}<span className="sr-only"> {title}</span></button></div>
+      <p className="whitespace-pre-wrap break-words">{value || <span className="text-soft">{empty}</span>}</p>
+      {draft !== null && (
+        <Sheet title={title} onClose={() => { setDraft(null); setError(null); }}>
+          <form className="mt-2 grid gap-4" onSubmit={(e) => { e.preventDefault(); start(async () => { const p = await savePlan(project, field, draft); setError(p); if (!p) setDraft(null); }); }}>
+            <textarea className="field" rows={field === "plan" ? 10 : 4} maxLength={max} aria-label={title} value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <button className="btn btn-main btn-big" disabled={busy}>{busy ? "Saving" : "Save"}</button>
+            {error && <p role="alert" className="font-semibold text-fault">{error}</p>}
+          </form>
+        </Sheet>
+      )}
+    </section>
+  );
+}
+
+export function Steps({ project, steps, next }: { project: string; steps: Step[]; next: string }) {
+  const [open, setOpen] = useState<Step | null>(null);
+  const [flip, setFlip] = useState<Record<string, boolean>>({}); // shows a tick at once, before the save comes back
+  const [error, setError] = useState<Result>(null);
+  const [busy, start] = useTransition();
+  const form = useRef<HTMLFormElement>(null);
+  const run = (work: () => Promise<Result>, after?: () => void) => start(async () => { const p = await work(); setError(p); if (!p) after?.(); });
+  const isDone = (s: Step) => flip[s.id] ?? s.done;
+  const toggle = (s: Step) => {
+    const done = !isDone(s);
+    setFlip((f) => ({ ...f, [s.id]: done }));
+    start(async () => { setError(await tickStep(project, s.id, done)); setFlip(({ [s.id]: _, ...rest }) => rest); });
+  };
+  return (
+    <section className="lg:row-span-2">
+      <div className="flex min-h-12 items-center justify-between"><h2>Steps</h2>{steps.length > 0 && <span className="small">{steps.filter(isDone).length} of {steps.length} built</span>}</div>
+      <ul className="rows">
+        {steps.map((s) => {
+          const isNext = !isDone(s) && s.name === next;
+          return (
+            <li key={s.id} className="flex">
+              <button role="checkbox" aria-checked={isDone(s)} aria-label={s.name} className="flex-none py-3.5 pr-3.5" onClick={() => toggle(s)}><Tick done={isDone(s)} /></button>
+              <button className={`min-w-0 flex-1 break-words py-3.5 text-left leading-snug ${isNext ? "font-bold" : ""}`} onClick={() => setOpen(s)}>{s.name}{isNext && <span className="block text-base font-semibold text-mat">Next</span>}<span className="sr-only">, options</span></button>
+            </li>
+          );
+        })}
+      </ul>
+      <form ref={form} className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget); run(() => addStep(project, data), () => form.current?.reset()); }}>
+        <input name="name" className="field next !rounded-photo !shadow-none" required maxLength={500} aria-label="Add a step" placeholder={steps.length ? "Add a step" : "First step, such as print the body"} autoComplete="off" />
+        <button className="btn !min-h-14 flex-none" disabled={busy}>Add</button>
+      </form>
+      {error && <p role="alert" className="mt-2 font-semibold text-fault">{error}</p>}
+      {open && (
+        <Sheet title={open.name} onClose={() => setOpen(null)}>
+          <div className="mt-3 grid gap-2.5">
+            {!open.done && open.name !== next && <button className="btn btn-main btn-big" disabled={busy} onClick={() => run(() => setNext(project, open.name), () => setOpen(null))}>Do this next</button>}
+            <button className="btn !text-fault" disabled={busy} onClick={() => run(async () => (await removeItem(project, "steps", open.id)) ?? (open.name === next ? setNext(project, "") : null), () => setOpen(null))}>Remove this step</button>
+          </div>
+        </Sheet>
+      )}
+    </section>
+  );
+}

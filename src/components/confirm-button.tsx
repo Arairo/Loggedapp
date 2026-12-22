@@ -7,10 +7,10 @@ export function ConfirmButton({ label, question, action }: { label: string; ques
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<Result>(null);
   const [busy, start] = useTransition();
-  if (!asking) return <button type="button" className="quiet !text-fault" onClick={() => setAsking(true)}>{label}</button>;
+  if (!asking) return <button type="button" className="act !text-fault" onClick={() => setAsking(true)}>{label}</button>;
   return (
-    <div className="grid justify-items-start gap-2" role="group" aria-label={question}>
-      <p className="font-medium">{question}</p>
+    <div className="grid justify-items-start gap-3 py-2" role="group" aria-label={question}>
+      <p className="font-semibold">{question}</p>
       <div className="flex gap-2">
         <button type="button" className="btn !border-fault !bg-fault text-white" disabled={busy}
           onClick={() => start(async () => { const e = (await action()) ?? null; setError(e); if (!e) setAsking(false); })}>

@@ -15,10 +15,14 @@ Read SPEC.md first. The rules in "Rules that must not break" win over any reques
 
 ## Security
 - Every table has row-level security and explicit column grants. Never fix "permission denied" by granting to `anon`.
+- Your own photos go through `src/app/photo`, never a signed link, so phones can keep them.
 - `anon` may call `get_shared_project` and nothing else.
 - Access is decided by `can_access_project`. Change it there, not in each policy.
 - Any new table needs policies, grants and a case in `tests/access.test.ts`.
 
 ## Style
 - Plain words, sentence case. A button keeps the same name everywhere.
-- White page, one accent (cutting-mat green). Dashed outline means planned, solid means real.
+- White page, one accent (cutting-mat green), one font (Atkinson Hyperlegible Next). Dashed outline means planned, solid means built. Always put a word beside it.
+- No cards or shadows. Photos and text sit straight on the page. Two corner sizes: 3px for photos, 10px for buttons.
+- One main button per screen, at the bottom on a phone. Things you tap are at least 48px tall.
+- Forms open in a `Sheet`, never sit open on a page. Animations are 150 to 450 ms and explain a change.

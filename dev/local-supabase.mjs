@@ -26,7 +26,7 @@ export async function startLocalSupabase({ port = 54321, folder } = {}) {
     if (name.includes("..")) throw new Error("Bad path");
     return join(files, bucket, name);
   };
-  const flags = { failUploads: false };
+  const flags = { failUploads: false, loseReplies: false };
 
   const userJson = (u) => ({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: {}, user_metadata: {}, created_at: u.created_at });
   const session = (u) => {
@@ -131,7 +131,11 @@ export async function startLocalSupabase({ port = 54321, folder } = {}) {
           if (!rows[0]?.public) return [400, { message: "Bucket not found" }];
         } else if (mode === "sign") {
           if (read(url.searchParams.get("token"))?.url !== `${bucket}/${name}`) return [400, { message: "InvalidSignature" }];
-        } else return [400, { message: "Not supported locally" }];
+        } else {
+          const [own, path] = split(rest); // a signed-in download
+          if (!(await canSee(own, path))) return [404, { message: "Object not found" }];
+          return [200, readFileSync(fileAt(own, path)), "image/jpeg"];
+        }
         const f = fileAt(bucket, name);
         return existsSync(f) ? [200, readFileSync(f), "image/jpeg"] : [404, { message: "Object not found" }];
       }
@@ -175,10 +179,14 @@ export async function startLocalSupabase({ port = 54321, folder } = {}) {
       }
       if (!rows[0]?.allowed_mime_types.includes(mime)) return [415, { message: `mime type ${mime} is not supported` }];
       if (body.length > Number(rows[0].file_size_limit)) return [413, { message: "The object exceeded the maximum allowed size" }];
+      if ((await db.query("select 1 from storage.objects where bucket_id = $1 and name = $2", [bucket, name])).rows.length) {
+        return [400, { statusCode: "409", error: "Duplicate", message: "The resource already exists" }];
+      }
       await add(bucket, name);
       const f = fileAt(bucket, name);
       mkdirSync(dirname(f), { recursive: true });
       writeFileSync(f, body);
+      if (flags.loseReplies) return [503, { message: "The reply was lost" }];
       return [200, { Key: `${bucket}/${name}`, Id: randomUUID() }];
     }
     return [404, { message: "Not found" }];

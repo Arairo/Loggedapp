@@ -22,12 +22,16 @@ export async function openDb(folder) {
   const parsers = { 1082: (v) => v, 1184: (v) => v.replace(" ", "T") + ":00" };
   const db = folder ? new PGlite(folder, { parsers }) : new PGlite({ parsers });
   await db.waitReady;
-  const { rows } = await db.query("select to_regclass('public.projects') as t");
-  if (!rows[0].t) {
-    await db.exec(supabaseBasics);
-    for (const file of readdirSync(migrations).filter((f) => f.endsWith(".sql")).sort()) {
-      await db.exec(readFileSync(new URL(file, migrations), "utf8"));
-    }
+  const { rows } = await db.query("select to_regclass('public.projects') as old, to_regclass('public.steps') as current");
+  if (!rows[0].old) await db.exec(supabaseBasics);
+  await db.exec("create schema if not exists dev; create table if not exists dev.applied (file text primary key)");
+  // A folder made before this list existed already has the first files in it.
+  if (rows[0].old) await db.query("insert into dev.applied values ('0001_start.sql') on conflict do nothing");
+  if (rows[0].current) await db.query("insert into dev.applied values ('0002_new_design.sql') on conflict do nothing");
+  const applied = new Set((await db.query("select file from dev.applied")).rows.map((r) => r.file));
+  for (const file of readdirSync(migrations).filter((f) => f.endsWith(".sql") && !applied.has(f)).sort()) {
+    await db.exec(readFileSync(new URL(file, migrations), "utf8"));
+    await db.query("insert into dev.applied values ($1)", [file]);
   }
   return db;
 }

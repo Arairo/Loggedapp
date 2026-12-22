@@ -11,7 +11,7 @@ const path = () => `${project}/${randomUUID()}.jpg`;
 const add = (who: string, body: string, kind = "update", solves: string | null = null, photos: object[] = []) =>
   as(who, "select add_entry($1,$2,$3,'2026-12-01',$4,$5) as id", [project, body, kind, solves, JSON.stringify(photos)]).then((r: any) => r[0].id);
 
-const tables = ["profiles", "projects", "entries", "media", "parts", "links"];
+const tables = ["profiles", "projects", "entries", "media", "parts", "links", "steps"];
 
 beforeAll(async () => {
   db = await openDb();
@@ -25,6 +25,8 @@ beforeAll(async () => {
   await as(owner, "update entries set is_private = true where id = $1", [secret]);
   await as(owner, "insert into parts (project_id, name, note) values ($1,'MG90S servo','private shop note')", [project]);
   await as(owner, "insert into links (project_id, label, url) values ($1,'Code','https://github.com/x/y')", [project]);
+  await as(owner, "insert into steps (project_id, name) values ($1,'secret step')", [project]);
+  await as(owner, "update projects set leftovers = 'Blue box', plan = 'long private plan' where id = $1", [project]);
   for (const b of ["project-photos", "shared-photos"]) await as(owner, "insert into storage.objects (bucket_id, name) values ($1,$2)", [b, photo]);
 });
 
@@ -55,7 +57,9 @@ test("another student cannot edit or add to the project", async () => {
   await denied(other, "insert into parts (project_id, name) values ($1,'x')", [project]);
   await denied(other, "insert into links (project_id, label, url) values ($1,'x','https://x.my')", [project]);
   await denied(other, "insert into media (project_id, entry_id, path) values ($1,$2,$3)", [project, entry, path()]);
+  await denied(other, "insert into steps (project_id, name) values ($1,'x')", [project]);
   await denied(other, "select share_project($1,$2)", [project, randomUUID()]);
+  await denied(other, "select preview_shared_project($1)", [project]);
   await denied(other, "select stop_sharing($1)", [project]);
 });
 
@@ -73,6 +77,7 @@ test("the app cannot fake dates, owners or the shared copy", async () => {
   await denied(owner, "update entries set created_at = '2020-01-01'");
   await denied(owner, "insert into entries (project_id, body, created_at) values ($1,'x','2020-01-01')", [project]);
   await denied(owner, "update projects set owner_id = $1", [other]);
+  await denied(owner, "update projects set leftovers_path = 'someone-else/x.jpg'");
   await denied(owner, `update projects set shared = '{"title":"x"}'`);
 });
 
@@ -86,6 +91,23 @@ test("an entry needs a note or a photo, and saving is all or nothing", async () 
 
 test("logging on an idea moves it to building", async () =>
   expect((await as(owner, "select status from projects"))[0].status).toBe("building"));
+
+test("logging resumes a paused project, but a sketch leaves an idea alone", async () => {
+  const id = (await as(owner, "insert into projects (title, status) values ('Clock','idea') returning id"))[0].id;
+  const log = (start: boolean) => as(owner, "select add_entry($1,'x','update','2026-12-01',null,'[]',false,$2)", [id, start]);
+  const status = async () => (await as(owner, "select status from projects where id = $1", [id]))[0].status;
+  await log(false);
+  expect(await status()).toBe("idea");
+  await as(owner, "update projects set status = 'paused' where id = $1", [id]);
+  await log(true);
+  expect(await status()).toBe("building");
+  await as(owner, "delete from projects where id = $1", [id]);
+});
+
+test("an entry can be private from the moment it is added", async () => {
+  const id = (await as(owner, "select add_entry($1,'Only me note','update','2026-12-02',null,'[]',true) as id", [project]))[0].id;
+  expect((await as(owner, "select is_private from entries where id = $1", [id]))[0].is_private).toBe(true);
+});
 
 test("only web addresses are accepted", () =>
   denied(owner, "insert into links (project_id, label, url) values ($1,'x','javascript:alert(1)')", [project]));
@@ -103,8 +125,10 @@ test("sharing shows the frozen copy only, without private entries", async () => 
   const page = (await as(null, "select get_shared_project($1) as p", [slug]))[0].p;
   expect(page.entries.map((e: any) => e.body)).toEqual(["Gripper slips", "Added a rubber pad"]);
   expect(page.entries[1].solves_id).toBe(entry);
+  const preview = (await as(owner, "select preview_shared_project($1) as p", [project]))[0].p;
+  for (const key of Object.keys(preview)) expect(page[key]).toEqual(preview[key]);
   const text = JSON.stringify(page);
-  for (const hidden of ["Private note", secretPhoto, "private shop note", "a@x.my", owner]) expect(text).not.toContain(hidden);
+  for (const hidden of ["Private note", "Only me note", "secret step", "Blue box", "long private plan", secretPhoto, "private shop note", "a@x.my", owner]) expect(text).not.toContain(hidden);
 
   await as(owner, "update projects set title = 'Changed later'");
   expect((await as(null, "select get_shared_project($1) as p", [slug]))[0].p.title).toBe("Desk arm");
@@ -120,4 +144,18 @@ test("stopping sharing hides the page, and sharing again keeps the address", asy
 test("deleting a project removes everything in it", async () => {
   await as(owner, "delete from projects where id = $1", [project]);
   for (const t of tables.slice(1)) expect((await db.query(`select * from ${t}`)).rows).toEqual([]);
+});
+
+test("signed-out visitors can call one function and nothing else", async () => {
+  const { rows } = await db.query("select proname from pg_proc p join pg_namespace n on n.oid = pronamespace where nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')");
+  expect(rows.map((r: any) => r.proname)).toEqual(["get_shared_project"]);
+});
+
+test("deleting your account removes only you", async () => {
+  await as(other, "insert into projects (title) values ('Still here')");
+  await as(owner, "insert into projects (title) values ('Going')");
+  await denied(null, "select delete_my_account()");
+  await as(owner, "select delete_my_account()");
+  expect((await db.query("select title from projects")).rows).toEqual([{ title: "Still here" }]);
+  expect((await db.query("select id from auth.users")).rows).toEqual([{ id: other }]);
 });

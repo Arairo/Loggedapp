@@ -1,0 +1,187 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { addEntry } from "@/app/projects/actions";
+import { showLong, toDay } from "@/lib/dates";
+import { photoUrl, smallPath } from "@/lib/paths";
+import type { ReadyPhoto } from "@/lib/photos";
+import type { Status } from "@/lib/types";
+import { Icon } from "./icons";
+import { Sheet } from "./sheet";
+
+const LIMIT = 15;
+const DRAFT = "logged-draft";
+const statusWord: Record<Status, string> = { building: "Building", paused: "Paused", idea: "Idea", done: "Done" };
+type Choice = { id: string; title: string; status: Status; path: string | null };
+
+export function AddForm({ start, projects, fixing, sketch }: { start: string; projects: Choice[]; fixing: { id: string; body: string } | null; sketch: boolean }) {
+  const router = useRouter();
+  const [project, setProject] = useState(projects.find((p) => p.id === start)!);
+  const [choosing, setChoosing] = useState(false);
+  const [body, setBody] = useState("");
+  const [photos, setPhotos] = useState<ReadyPhoto[]>([]);
+  const [day, setDay] = useState("");
+  const [dayTouched, setDayTouched] = useState(false);
+  const [split, setSplit] = useState(true);
+  const [problem, setProblem] = useState(false);
+  const [onlyMe, setOnlyMe] = useState(false);
+  const [state, setState] = useState<"" | "reading" | "saving">("");
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState("");
+  const [leaving, setLeaving] = useState(false);
+  const sent = useRef(new Set<string>());
+  const savedIds = useRef<string[]>([]);
+
+  useEffect(() => {
+    setDay(toDay(new Date()));
+    try { setBody(localStorage.getItem(DRAFT) ?? ""); } catch { /* storage is off */ }
+  }, []);
+  const write = (value: string) => {
+    setBody(value);
+    try { localStorage.setItem(DRAFT, value); } catch { /* storage is off */ }
+  };
+
+  const days = [...new Set(photos.map((p) => p.day).filter((d) => d !== null))].sort();
+  const canSplit = days.length > 1 && !fixing && !problem;
+  const splitting = canSplit && split;
+  const empty = !body.trim() && !photos.length;
+  const back = `/projects/${start}`;
+
+  async function pick(files: File[]) {
+    const images = files.filter((f) => f.type.startsWith("image/"));
+    const room = LIMIT - photos.length;
+    if (!images.length) return;
+    setError(images.length > room ? `Up to ${LIMIT} photos at a time. The rest were left out.` : "");
+    setState("reading");
+    const { preparePhoto } = await import("@/lib/photos");
+    const ready: ReadyPhoto[] = [];
+    let unread = 0;
+    for (const file of images.slice(0, room)) {
+      try { ready.push(await preparePhoto(file)); } catch { unread++; }
+    }
+    const all = [...photos, ...ready].sort((a, b) => (a.day ?? "9999").localeCompare(b.day ?? "9999"));
+    setPhotos(all);
+    if (!dayTouched && all[0]?.day) setDay(all[0].day);
+    if (unread) setError(`${unread} ${unread === 1 ? "photo" : "photos"} couldn't be opened. Use JPEG, PNG or WebP.`);
+    setState("");
+  }
+
+  async function save() {
+    setState("saving"); setError(""); setProgress(0);
+    const fail = (why: string) => { setState(""); setError(`Not saved yet. ${why} Your note and photos are still here, so you can try again.`); };
+    try {
+      const { uploadPhotos } = await import("@/lib/upload");
+      if (!(await uploadPhotos(project.id, photos, sent.current, setProgress))) return fail("A photo didn't upload.");
+      const groups = splitting
+        ? [...days, null].map((d) => ({ day: d ?? day, photos: photos.filter((p) => p.day === d) })).filter((g) => g.photos.length)
+        : [{ day, photos }];
+      let left = photos;
+      for (const [i, g] of groups.entries()) {
+        const result = await addEntry(project.id, {
+          body: i === 0 ? body : "", day: g.day, kind: fixing ? "fix" : problem ? "problem" : "update", solves: fixing?.id ?? null, onlyMe, start: !sketch,
+          photos: g.photos.map((p) => ({ path: `${project.id}/${p.id}.jpg`, width: p.width, height: p.height })),
+        });
+        if ("error" in result) return fail(result.error + ".");
+        savedIds.current.push(result.id);
+        // Forget what is saved, so trying again never adds it twice.
+        left = left.filter((p) => !g.photos.includes(p));
+        setPhotos(left);
+        if (i === 0) write("");
+      }
+    } catch {
+      return fail("Check your connection.");
+    }
+    for (const p of photos) URL.revokeObjectURL(p.preview);
+    router.replace(`/projects/${project.id}?saved=${savedIds.current.join(",")}`);
+  }
+
+  const picker = (label: React.ReactNode, camera: boolean, className: string) => (
+    <label className={`${className} cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-mat`}>
+      {label}
+      <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" multiple={!camera} capture={camera ? "environment" : undefined} disabled={state !== ""}
+        onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; void pick(files); }} />
+    </label>
+  );
+  const chip = (on: boolean, name: string, set: (v: boolean) => void, color: string) => (
+    <button type="button" aria-pressed={on} className={`btn text-[1.0625rem] ${on ? color : ""}`} onClick={() => set(!on)}>{on && <Icon name="check" size={18} width={3} />}{name}</button>
+  );
+
+  return (
+    <form className="mx-auto max-w-lg" onSubmit={(e) => { e.preventDefault(); if (!empty) void save(); }}
+      onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void pick([...e.dataTransfer.files]); }}>
+      <header className="flex h-17 items-center gap-1 px-2">
+        <button type="button" className="icon" aria-label="Close without saving" onClick={() => (photos.length ? setLeaving(true) : router.push(back))}><Icon name="close" /></button>
+        <h1 className="!text-[1.375rem] !font-bold !tracking-normal">{fixing ? "How did you fix it?" : sketch ? "Add to the idea" : "Add to log"}</h1>
+      </header>
+      <main className="px-5 pb-40">
+        <div className="flex items-center gap-3.5 pb-4">
+          {project.path ? <img src={photoUrl(smallPath(project.path))} alt="" className="photo !w-16 flex-none" /> : <span className="planned h-12 w-16 flex-none" aria-hidden="true" />}
+          <span className="min-w-0 flex-1 truncate text-xl font-bold">{project.title}</span>
+          {!fixing && !sketch && projects.length > 1 && <button type="button" className="act" disabled={sent.current.size > 0} onClick={() => setChoosing(true)}>Change<span className="sr-only"> project</span></button>}
+        </div>
+        {fixing && <p className="mb-4 rounded-photo bg-[#fbeee8] px-4 py-3 leading-snug"><b className="text-fault">Went wrong:</b> {fixing.body || "a problem with no note"}</p>}
+
+        {photos.length ? (
+          <ul className="grid grid-cols-3 gap-1.5">
+            {photos.map((p) => (
+              <li key={p.id} className="relative">
+                <img src={p.preview} alt={p.day ? `Photo from ${showLong(p.day)}` : "Photo with no date"} className="photo !aspect-square" />
+                <button type="button" className="absolute right-0 top-0 flex size-12 items-start justify-end p-1.5" aria-label="Remove photo" disabled={state !== ""} onClick={() => setPhotos(photos.filter((x) => x !== p))}><span className="rounded-full bg-ink p-1 text-white"><Icon name="close" size={16} width={3} /></span></button>
+              </li>
+            ))}
+            {photos.length < LIMIT && <li>{picker(<>Add<br />more</>, false, "planned flex aspect-square items-center justify-center text-center text-base font-semibold leading-tight text-mat")}</li>}
+          </ul>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 font-bold text-mat-deep">
+            {picker(<><Icon name="camera" size={34} />Take a photo</>, true, "flex h-37 flex-col items-center justify-center gap-2.5 rounded-button bg-mat-wash active:bg-[#d3e6dd]")}
+            {picker(<><Icon name="pictures" size={34} />Choose photos</>, false, "flex h-37 flex-col items-center justify-center gap-2.5 rounded-button bg-mat-wash active:bg-[#d3e6dd]")}
+          </div>
+        )}
+        {state === "reading" && <p role="status" className="small mt-2">Getting your photos ready</p>}
+
+        <label className="mt-6 block font-bold">{fixing ? "What did you do?" : problem ? "What went wrong?" : "What happened?"}
+          <textarea className="field mt-2 font-normal" rows={4} maxLength={5000} placeholder="A few words is plenty" value={body} onChange={(e) => write(e.target.value)} />
+        </label>
+        {!sketch && <div className="mt-4 flex flex-wrap gap-2.5">{!fixing && chip(problem, "Something went wrong", setProblem, "!border-fault !bg-fault text-white")}{chip(onlyMe, "Only me", setOnlyMe, "!border-mat !bg-mat text-white")}</div>}
+
+        {canSplit && (
+          <label className="mt-5 flex items-start justify-between gap-4 border-t border-line pt-4 leading-snug">
+            <span><span className="font-semibold">Make one entry per day</span><span className="small block">These photos are from {days.length} days.{body.trim() && split ? " Your note goes on the first one." : ""}</span></span>
+            <input type="checkbox" className="size-6 flex-none accent-mat" checked={split} onChange={(e) => setSplit(e.target.checked)} />
+          </label>
+        )}
+        {!splitting && (photos.length > 0 || body.trim() !== "") && (
+          <label className="mt-5 flex items-center justify-between gap-4 border-t border-line pt-4">
+            <span className="leading-tight"><span className="font-semibold">Date</span>{!dayTouched && photos[0]?.day && <span className="small block">Taken from the photos</span>}</span>
+            <input type="date" className="field !min-h-12 !w-auto !py-2" required value={day} onChange={(e) => { setDay(e.target.value); setDayTouched(true); }} />
+          </label>
+        )}
+        {empty && <p className="mt-5 text-soft">A photo or a few words is enough. You don&rsquo;t need both.</p>}
+        {error && <p role="alert" className="mt-4 font-semibold text-fault">{error}</p>}
+      </main>
+      <div className="bar"><div className="mx-auto max-w-lg sm:px-5">
+        <button className="btn btn-main btn-big" disabled={empty || state !== ""}>{state === "saving" ? (photos.length > 1 ? `Saving photo ${Math.min(progress + 1, photos.length)} of ${photos.length}` : "Saving") : "Save"}</button>
+      </div></div>
+
+      {choosing && (
+        <Sheet title="Which project?" onClose={() => setChoosing(false)}>
+          <div className="rows mt-2">
+            {projects.map((p) => (
+              <button key={p.id} type="button" className="flex w-full items-center gap-3.5 py-3" onClick={() => { setProject(p); setChoosing(false); }}>
+                {p.path ? <img src={photoUrl(smallPath(p.path))} alt="" loading="lazy" className="photo !w-16 flex-none" /> : <span className="planned h-12 w-16 flex-none" aria-hidden="true" />}
+                <span className="min-w-0 flex-1 leading-tight"><span className="block break-words font-bold">{p.title}</span><span className="small">{statusWord[p.status]}</span></span>
+                {p.id === project.id && <Icon name="check" width={3} className="text-mat" />}
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      {leaving && (
+        <Sheet title="Leave without saving?" onClose={() => setLeaving(false)}>
+          <p className="mt-1">The photos you picked won&rsquo;t be added. Your note stays here for next time.</p>
+          <div className="mt-4 grid gap-2.5"><button type="button" className="btn btn-main btn-big" onClick={() => setLeaving(false)}>Keep going</button><button type="button" className="btn" onClick={() => router.push(back)}>Leave</button></div>
+        </Sheet>
+      )}
+    </form>
+  );
+}

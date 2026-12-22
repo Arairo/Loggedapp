@@ -30,26 +30,25 @@ export function SignIn({ problem }: { problem: string }) {
   }
 
   return (
-    <div className="mt-10">
+    <div className="mt-9">
       {sent ? (
-        <form onSubmit={check} className="grid gap-4">
-          <label className="grid gap-1.5 font-medium">
-            Code sent to {email}
-            <input name="code" className="field text-xl tracking-widest" inputMode="numeric" autoComplete="one-time-code" required autoFocus />
+        <form onSubmit={check} className="grid gap-3.5">
+          <label className="font-semibold">Code sent to {email}
+            <input name="code" className="field mt-2 !text-2xl tracking-[.3em]" inputMode="numeric" autoComplete="one-time-code" required autoFocus />
           </label>
-          <button className="btn btn-main" disabled={busy}>{busy ? "Checking" : "Sign in"}</button>
-          <button type="button" className="quiet justify-self-start" onClick={() => { setSent(false); setError(""); }}>Use another email or send again</button>
+          <button className="btn btn-main btn-big" disabled={busy}>{busy ? "Checking" : "Sign in"}</button>
+          <button type="button" className="act justify-self-start" onClick={() => { setSent(false); setError(""); }}>Use another email or send again</button>
         </form>
       ) : (
-        <form onSubmit={send} className="grid gap-4">
-          <label className="grid gap-1.5 font-medium">
-            Email
-            <input type="email" className="field" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value.trim())} />
+        <form onSubmit={send} className="grid gap-3.5">
+          <label className="font-semibold">Your email
+            <input type="email" className="field mt-2 font-normal" autoComplete="email" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value.trim())} />
           </label>
-          <button className="btn btn-main" disabled={busy}>{busy ? "Sending" : "Email me a code"}</button>
+          <button className="btn btn-main btn-big" disabled={busy}>{busy ? "Sending" : "Email me a code"}</button>
+          <p className="small">Free, and there is no password to remember. Your projects stay private until you share one.</p>
         </form>
       )}
-      {error && <p role="alert" className="mt-4 font-medium text-fault">{error}</p>}
+      {error && <p role="alert" className="mt-4 font-semibold text-fault">{error}</p>}
     </div>
   );
 }

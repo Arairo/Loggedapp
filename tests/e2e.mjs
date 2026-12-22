@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import exifr from "exifr";
+import { strFromU8, unzipSync } from "fflate";
 import { startLocalSupabase } from "../dev/local-supabase.mjs";
 
 const shots = "tests/shots";
@@ -22,12 +23,12 @@ const newPage = async (options) => {
   const page = await (await browser.newContext(options)).newPage();
   page.setDefaultTimeout(10_000);
   page.on("pageerror", (e) => faults.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error" && !/status of (503|404|403)/.test(m.text())) faults.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !/status of (503|404|403|400)/.test(m.text())) faults.push(m.text()); });
   return page;
 };
 const signIn = async (page, email) => {
   await page.goto(base);
-  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Your email").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
   await page.getByLabel(/Code sent/).fill("123456");
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -42,46 +43,80 @@ try {
   const page = await newPage(phone);
   let project, shared;
 
+  const shot = (name, full = true) => page.screenshot({ path: `${shots}/${name}.png`, fullPage: full });
+  const go = (path) => page.goto(base + path);
+  const newProject = async (title, stage) => {
+    await go("/projects/new");
+    await page.getByLabel("What are you building?").fill(title);
+    await page.getByRole("radio", { name: stage }).check();
+    await page.getByRole("button", { name: "Create project" }).click();
+  };
+  const save = () => page.getByRole("button", { name: "Save", exact: true }).click();
+  const entries = page.locator("[id^=entry-]");
+
   await step("a wrong code is refused, the right one signs in", async () => {
-    await page.goto(base + "/projects/new");
+    await go("/projects/new");
     assert.match(page.url(), /sign-in/);
-    await page.screenshot({ path: `${shots}/phone-sign-in.png` });
-    await page.getByLabel("Email").fill("owner@example.com");
+    await page.waitForTimeout(1000);
+    await shot("01-sign-in");
+    await page.getByLabel("Your email").fill("owner@example.com");
     await page.getByRole("button", { name: "Email me a code" }).click();
     await page.getByLabel(/Code sent/).fill("000000");
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.getByText(/wrong or has expired/).waitFor();
     await page.getByLabel(/Code sent/).fill("123456");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await page.getByText("already built").waitFor();
-    await page.screenshot({ path: `${shots}/phone-empty.png` });
+    await page.getByText("Already finished something?").waitFor();
+    await shot("02-first-time");
   });
 
-  await step("create a project from the phone", async () => {
-    await page.getByRole("link", { name: "New project" }).first().click();
-    await page.getByLabel("Name").fill("RC desk arm");
-    await page.getByLabel(/What does it do/).fill("A small 3D-printed arm that picks things up from my desk.");
-    await page.screenshot({ path: `${shots}/phone-new.png` });
+  await step("start a project from the empty home page", async () => {
+    await page.getByLabel("What are you building?").fill("RC desk arm");
+    await page.getByRole("button", { name: "Start this project" }).click();
+    await page.getByRole("button", { name: "Create project" }).waitFor();
+    assert.equal(await page.getByLabel("What are you building?").inputValue(), "RC desk arm");
+    await shot("03-new-project");
     await page.getByRole("button", { name: "Create project" }).click();
     await page.waitForURL(/projects\/[0-9a-f-]{36}/);
     project = page.url().split("/").at(-1);
+    await page.getByText("Your first photo goes here").waitFor();
+    await shot("04-just-started");
+    await page.getByLabel("What will you do first?").fill("Print the base");
+    await page.getByRole("button", { name: "Save next step" }).click();
+    await page.getByRole("button", { name: "Done: Print the base" }).waitFor();
   });
 
   await step("photos from two days become two entries, even after an upload fails", async () => {
-    await page.locator("input[type=file]").setInputFiles(fixtures.slice(0, 3));
+    await page.getByRole("link", { name: "Add to log" }).click();
+    await page.getByLabel("What happened?").waitFor();
+    assert.ok(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), "nothing to save yet");
+    await shot("14-add");
+    await page.getByLabel("Choose photos").setInputFiles(fixtures.slice(0, 3));
     await page.getByText("These photos are from 2 days").waitFor();
-    await page.getByLabel("What did you do?").fill("Printed the first joint and the base.");
-    await page.screenshot({ path: `${shots}/phone-composer.png`, fullPage: true });
+    await page.getByLabel("What happened?").fill("Printed the first joint and the base.");
+    await shot("15-add-filled");
     local.flags.failUploads = true;
-    await page.getByRole("button", { name: "Save to log" }).click();
+    await save();
     await page.getByText(/Not saved yet/).waitFor();
-    assert.equal(await page.getByLabel("What did you do?").inputValue(), "Printed the first joint and the base.");
+    assert.equal(await page.getByLabel("What happened?").inputValue(), "Printed the first joint and the base.");
     local.flags.failUploads = false;
-    await page.getByRole("button", { name: "Save to log" }).click();
-    await page.locator("#entry-x, [id^=entry-]").nth(1).waitFor();
-    assert.equal(await page.locator("[id^=entry-]").count(), 2);
-    await page.locator("#log ~ ol").getByText(/^15 Nov 2026/).waitFor();
-    await page.locator("#log ~ ol").getByText(/^2 Nov 2026/).waitFor();
+    // The photos arrive but every answer gets lost, as on bad Wi-Fi.
+    local.flags.loseReplies = true;
+    await save();
+    await page.getByText(/Not saved yet/).waitFor();
+    local.flags.loseReplies = false;
+    await save();
+    await page.getByRole("dialog", { name: "Saved" }).waitFor();
+    await shot("16-saved", false);
+    await page.getByRole("button", { name: "Print the base" }).last().click();
+    await page.getByLabel(/What.s next/).fill("Wire the RC receiver to the ESP32");
+    await shot("16-whats-next", false);
+    await page.getByRole("button", { name: "Save next step" }).click();
+    await page.getByRole("button", { name: "Done: Wire the RC receiver to the ESP32" }).waitFor();
+    assert.equal(await entries.count(), 2);
+    await entries.getByText(/15 November/).waitFor();
+    await entries.getByText(/2 November/).waitFor();
+    assert.equal((await local.db.query("select name from steps where done")).rows[0].name, "Print the base");
   });
 
   await step("stored photos have no location and are smaller", async () => {
@@ -96,130 +131,240 @@ try {
     }
   });
 
-  await step("log a problem, then solve it", async () => {
-    await page.getByLabel("Something went wrong").check();
-    await page.getByLabel("What did you do?").fill("The gripper slips on smooth objects.");
-    await page.getByRole("button", { name: "Save to log" }).click();
-    await page.getByRole("heading", { name: "Not fixed yet" }).waitFor();
-    await page.getByRole("button", { name: "Solved it" }).click();
-    await page.getByLabel("How did you fix it?").fill("Glued rubber pads on both fingers. It now holds a full mug.");
-    await page.locator("input[type=file]").setInputFiles(fixtures[3]);
-    await page.getByText("No date").waitFor();
-    await page.getByRole("button", { name: "Save to log" }).click();
-    await page.getByText("Fix for").waitFor();
-    assert.equal(await page.getByRole("heading", { name: "Not fixed yet" }).count(), 0);
+  await step("your photos are kept by the phone, and refused to anyone else", async () => {
+    const src = await page.locator("main img").first().getAttribute("src");
+    assert.match(src, /^\/photo\//);
+    const mine = await page.request.get(base + src);
+    assert.equal(mine.status(), 200);
+    assert.match(mine.headers()["cache-control"], /private.*immutable/);
+    assert.equal((await fetch(base + src)).status, 404, "signed out");
   });
 
-  await step("a private entry, next step, plan, parts and links", async () => {
-    await page.getByLabel("What did you do?").fill("Dad's workshop door code is on the fridge.");
-    await page.getByRole("button", { name: "Save to log" }).click();
-    const row = page.locator("[id^=entry-]").filter({ hasText: "door code" });
-    await row.getByRole("button", { name: "Keep private" }).click();
-    await row.getByText("Private, never shared").waitFor();
-    for (const [open, label, value] of [
-      ["Write the next step", "Next step", "Wire the RC receiver to the ESP32."],
-      ["Write the plan", "Plan", "Three joints and a gripper.\nServos get their own 5 V supply."],
-      ["Say which parts were yours", "What I did", "Design, printing and code."],
-    ]) {
-      await page.getByRole("button", { name: open }).click();
-      await page.getByRole("textbox", { name: label, exact: true }).fill(value);
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      await page.locator("main p").filter({ hasText: value.split("\n")[0] }).first().waitFor();
+  await step("log a problem, then solve it, then undo a mistake", async () => {
+    await page.getByRole("link", { name: "Add to log" }).click();
+    await page.getByRole("button", { name: "Something went wrong" }).click();
+    await page.getByLabel("What went wrong?").fill("The gripper slips on smooth objects.");
+    await save();
+    await page.getByRole("button", { name: "Not yet, keep it next" }).click();
+    await page.getByRole("link", { name: "I fixed it" }).click();
+    await page.getByText("Went wrong:").waitFor();
+    await page.getByLabel("What did you do?").fill("Glued rubber pads on both fingers. It now holds a full mug.");
+    await page.getByLabel("Choose photos").setInputFiles(fixtures[3]);
+    await page.getByRole("button", { name: "Remove photo" }).waitFor();
+    await save();
+    await page.getByRole("button", { name: "Not yet, keep it next" }).click();
+    await page.getByText("For: The gripper slips").waitFor();
+    assert.equal(await page.getByRole("link", { name: "I fixed it" }).count(), 0);
+    const before = await entries.count();
+    await page.getByRole("link", { name: "Add to log" }).click();
+    await page.getByLabel("What happened?").fill("Wrong project, oops.");
+    await save();
+    await page.getByRole("button", { name: "Undo this entry" }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.equal(await entries.count(), before);
+  });
+
+  await step("an Only me entry, the plan, parts, leftovers and links", async () => {
+    await page.getByRole("link", { name: "Add to log" }).click();
+    await page.getByLabel("What happened?").fill("Dad's workshop door code is on the fridge.");
+    await page.getByRole("button", { name: "Only me" }).click();
+    await save();
+    await page.getByRole("button", { name: "Not yet, keep it next" }).click();
+    await entries.filter({ hasText: "door code" }).getByText("Only me").waitFor();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await shot("09-project");
+
+    await page.getByRole("link", { name: "Plan", exact: true }).click();
+    await page.getByRole("button", { name: "Write it What it should do" }).click();
+    await page.getByRole("textbox", { name: "What it should do" }).fill("Pick small things up from my desk by remote control.");
+    await save();
+    await page.locator("main p").filter({ hasText: "Pick small things" }).waitFor();
+    for (const name of ["Test it with a full mug", "Paint it orange"]) {
+      await page.getByLabel("Add a step").fill(name);
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      await page.getByRole("checkbox", { name }).waitFor();
     }
+    await page.getByRole("checkbox", { name: "Paint it orange" }).click();
+    await page.getByText("2 of 4 built").waitFor();
+    await page.waitForTimeout(400);
+    await shot("11-plan");
+
+    await page.getByRole("link", { name: "Parts and links" }).click();
     await page.getByRole("button", { name: "Add a part" }).click();
-    await page.getByLabel("Part", { exact: true }).fill("MG90S servo x4");
-    await page.getByLabel("Note", { exact: true }).fill("RM12 each");
-    await page.getByRole("button", { name: "Add", exact: true }).click();
-    await page.locator("li").filter({ hasText: "MG90S" }).waitFor();
-    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByLabel("Part", { exact: true }).fill("MG90S servo");
+    await page.getByLabel("How many").fill("4");
+    await page.getByLabel(/Shop, price or spec/).fill("RM12 each");
+    await page.getByRole("button", { name: "Save part" }).click();
+    await page.getByRole("button", { name: /MG90S servo/ }).waitFor();
+    await page.getByRole("button", { name: "Add a part" }).click();
+    await page.getByLabel("Part", { exact: true }).fill("Bigger battery");
+    await page.getByText("Still to buy").click();
+    await page.getByRole("button", { name: "Save part" }).click();
+    await page.getByRole("button", { name: /Bigger battery.*Still to buy/ }).waitFor();
+    await page.getByRole("button", { name: "Add where the leftovers are" }).click();
+    await page.getByRole("textbox", { name: "Where the leftovers are" }).fill("Blue box, second shelf");
+    await page.getByLabel("Add a photo").setInputFiles(fixtures[3]);
+    await page.getByRole("button", { name: "Remove photo" }).waitFor();
+    await save();
+    await page.getByRole("img", { name: "Where the leftovers are" }).waitFor();
     await page.getByRole("button", { name: "Add a link" }).click();
     await page.getByLabel("Name", { exact: true }).fill("Code");
     await page.getByLabel("Web address").fill("github.com/Arairo/arm");
-    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("button", { name: "Save link" }).click();
     assert.equal(await page.getByRole("link", { name: "Code" }).getAttribute("href"), "https://github.com/Arairo/arm");
-    await page.screenshot({ path: `${shots}/phone-project.png`, fullPage: true });
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await shot("12-parts");
+
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await page.getByLabel(/What I did/).fill("Design, printing and code.");
+    await save();
+    await page.waitForURL(`${base}/projects/${project}`);
   });
 
   const visitor = await newPage({ viewport: { width: 1280, height: 900 } });
-  await step("add a name in Account", async () => {
-    await page.getByRole("link", { name: "add your name" }).click();
-    await page.getByLabel(/Your name/).fill("Test Student");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await page.getByText("Saved.").waitFor();
-    await page.goto(`${base}/projects/${project}`);
-    assert.equal(await page.getByRole("link", { name: "add your name" }).count(), 0);
-  });
-
-  await step("share: a visitor sees the page but nothing private", async () => {
-    await page.getByRole("button", { name: "Share project" }).click();
-    shared = base + (await page.getByRole("link", { name: "Open shared page" }).getAttribute("href"));
+  await step("add a name, check the preview, then share it", async () => {
+    await go("/account");
+    await page.getByRole("button", { name: "Add name" }).click();
+    await page.getByLabel("Your name").fill("Test Student");
+    await page.getByLabel(/Course/).fill("Mechanical, UNITEN");
+    await save();
+    await page.getByText("Test Student").waitFor();
+    await go(`/projects/${project}`);
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await page.getByText("1 entry stays hidden").waitFor();
+    await page.waitForTimeout(300);
+    await shot("17-share", false);
+    await page.getByRole("link", { name: "Look" }).click();
+    await page.getByText("This is what people will see").waitFor();
+    assert.equal(await page.getByText("door code").count(), 0);
+    await page.goBack();
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await page.getByRole("button", { name: "Make the link" }).click();
+    shared = base + (await page.getByRole("link", { name: "Open", exact: true }).getAttribute("href"));
     await visitor.goto(shared);
     await visitor.getByRole("heading", { name: "RC desk arm" }).waitFor();
     await visitor.getByText("Test Student").waitFor();
     const html = await visitor.content();
-    for (const hidden of ["door code", "RM12", "owner@example.com"]) assert.ok(!html.includes(hidden), hidden);
+    for (const hidden of ["door code", "RM12", "owner@example.com", "Blue box", "Paint it orange", "Bigger battery"]) assert.ok(!html.includes(hidden), hidden);
     await visitor.evaluate(async () => { for (const i of document.images) { i.loading = "eager"; await i.decode(); } });
-    await visitor.screenshot({ path: `${shots}/desktop-shared.png`, fullPage: true });
+    await visitor.screenshot({ path: `${shots}/18-shared-laptop.png`, fullPage: true });
     await visitor.pdf({ path: `${shots}/shared.pdf`, preferCSSPageSize: true, printBackground: true });
+    await visitor.setViewportSize({ width: 393, height: 851 });
+    await visitor.screenshot({ path: `${shots}/18-shared-phone.png`, fullPage: true });
   });
 
   await step("later edits stay private until the shared page is updated", async () => {
-    await page.getByRole("button", { name: "Edit summary" }).click();
-    await page.getByRole("textbox", { name: "Summary" }).fill("A desk arm that can hold a full mug.");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await page.getByRole("button", { name: "Update shared page" }).waitFor();
+    await go(`/projects/${project}/edit`);
+    await page.getByLabel("What it should do").fill("A desk arm that can hold a full mug.");
+    await save();
+    await page.waitForURL(`${base}/projects/${project}`);
     await visitor.reload();
-    assert.equal(await visitor.getByText("picks things up").count(), 1);
-    await page.getByRole("button", { name: "Update shared page" }).click();
-    await page.getByText("Anyone with the link").waitFor();
+    assert.equal(await visitor.getByText("Pick small things").count(), 1);
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await page.getByRole("button", { name: "Update the shared page" }).click();
+    await page.getByText("Later changes stay private").waitFor();
     await visitor.reload();
     await visitor.getByText("A desk arm that can hold a full mug.").waitFor();
   });
 
-  await step("another student can't open the project", async () => {
+  await step("another student can't open the project or its photos", async () => {
     const other = await newPage({});
     await signIn(other, "other@example.com");
-    await other.goto(`${base}/projects/${project}`);
-    await other.getByText("Nothing at this address").waitFor();
-  });
-
-  await step("home on desktop: groups and search by part", async () => {
-    for (const [title, status, summary] of [["Wall progress board", "Idea", "A whiteboard with a screen that shows what I'm building."], ["Lunar Site Planner", "Done", "Shows when a Moon landing site has sunlight and Earth in view."]]) {
-      await page.goto(base + "/projects/new");
-      await page.getByLabel("Name").fill(title);
-      await page.getByLabel(/What does it do/).fill(summary);
-      await page.getByRole("radio", { name: status }).check();
-      await page.getByRole("button", { name: "Create project" }).click();
-      await page.waitForURL(/projects\/[0-9a-f-]{36}/);
+    for (const path of ["", "/plan", "/parts", "/edit", "/preview"]) {
+      await other.goto(`${base}/projects/${project}${path}`);
+      await other.getByText("Nothing at this address").waitFor();
     }
-    await page.goto(base);
-    await page.screenshot({ path: `${shots}/phone-home.png`, fullPage: true });
-    const wide = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, storageState: await page.context().storageState() })).newPage();
-    await wide.goto(base);
-    await wide.screenshot({ path: `${shots}/desktop-home.png`, fullPage: true });
-    await wide.goto(`${base}/projects/${project}`);
-    await wide.screenshot({ path: `${shots}/desktop-project.png`, fullPage: true });
-    for (const p of [page, wide]) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing scrolls sideways");
-    await page.getByLabel(/Search/).fill("servo");
-    assert.equal(await page.locator("main li").count(), 1);
+    const photo = readdirSync(join(local.files, "project-photos", project))[0];
+    assert.equal((await other.request.get(`${base}/photo/${project}/${photo}`)).status(), 404);
+    await other.goto(`${base}/search?q=gripper`);
+    await other.getByText("Nothing matches").waitFor();
   });
 
-  await step("export, stop sharing and delete", async () => {
-    const data = await (await page.request.get(base + "/account/export")).json();
-    assert.equal(data.projects.length, 3);
+  await step("ideas, paused and finished projects", async () => {
+    await newProject("Wall clock", "Just an idea");
+    await page.getByRole("button", { name: "Start building" }).waitFor();
+    await shot("13-idea");
+    await page.getByRole("link", { name: /Add a sketch/ }).click();
+    await page.getByLabel("Choose photos").setInputFiles(fixtures[3]);
+    await page.getByRole("button", { name: "Remove photo" }).waitFor();
+    await save();
+    await page.getByRole("img", { name: "Wall clock, cover photo" }).waitFor();
+    await page.getByRole("button", { name: "Start building" }).waitFor(); // a sketch doesn't start it
+    await newProject("Plant waterer", "Just an idea");
+    await page.getByRole("button", { name: "Start building" }).waitFor();
+    await newProject("Survey drone", "Building it");
+    await page.getByRole("button", { name: /Building since/ }).click();
+    await page.getByRole("button", { name: "Paused" }).click();
+    await page.getByRole("button", { name: /Paused, last touched/ }).waitFor();
+    await newProject("Bench lamp", "Already finished");
+    await page.getByLabel("Choose photos").setInputFiles(fixtures.slice(0, 2));
+    await page.getByRole("button", { name: "Remove photo" }).nth(1).waitFor();
+    await save();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.getByRole("button", { name: /Finished/ }).waitFor();
+  });
+
+  await step("home, search by part, and My year, on phone and laptop", async () => {
+    const wide = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, storageState: await page.context().storageState() })).newPage();
+    for (const [path, name] of [["/", "05-home"], ["/search?q=servo", "07-search"], ["/year/2026", "08-my-year"], ["/account", "19-account"], [`/projects/${project}`, "21-project"], ["/add", "add"], [`/projects/${project}/plan`, "plan"], [`/projects/${project}/parts`, "parts"]]) {
+      for (const [p, size] of [[page, "phone"], [wide, "laptop"]]) {
+        await p.goto(base + path);
+        await p.locator("h1").first().waitFor();
+        await p.evaluate(async () => { for (const i of document.images) { i.loading = "eager"; await i.decode().catch(() => {}); } });
+        await p.waitForTimeout(200);
+        await p.screenshot({ path: `${shots}/${name}-${size}.png`, fullPage: true });
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path} scrolls sideways on ${size}`);
+      }
+    }
+    await go("/search");
+    await page.getByLabel("Search your projects").fill("servo");
+    await page.getByText("Found in 1 project").waitFor();
+    await page.getByLabel("Search your projects").fill("blue box");
+    await page.getByRole("link", { name: /Leftovers: Blue box/ }).waitFor();
+    await go("/year/2026");
+    await page.getByText(/You finished 1 project and fixed 1 problem/).waitFor();
+    const picture = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Save as a picture" }).click();
+    await (await picture).saveAs(`${shots}/year.png`);
+  });
+
+  await step("download everything, photos included", async () => {
+    await go("/account");
+    const zip = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download everything" }).click();
+    const files = unzipSync(readFileSync(await (await zip).path()));
+    const names = Object.keys(files);
+    assert.equal(JSON.parse(strFromU8(files["projects.json"])).projects.length, 5);
+    assert.equal(names.filter((n) => n.startsWith("RC desk arm")).length, 5, "four log photos and the leftovers");
+  });
+
+  await step("stop sharing and delete a project", async () => {
     const photo = await visitor.locator("main img").first().getAttribute("src");
     assert.equal((await fetch(photo)).status, 200);
-    await page.goto(`${base}/projects/${project}`);
+    await go(`/projects/${project}`);
+    await page.getByRole("button", { name: "Share", exact: true }).click();
     await page.getByRole("button", { name: "Stop sharing" }).click();
     await page.getByRole("button", { name: "Stop sharing" }).click();
-    await page.getByText("Only you can see this project").waitFor();
+    await page.getByRole("button", { name: "Make the link" }).waitFor();
     await visitor.goto(shared);
     await visitor.getByText("Nothing at this address").waitFor();
     assert.equal((await fetch(photo)).status, 404);
+    await go(`/projects/${project}/edit`);
     await page.getByRole("button", { name: "Delete project" }).click();
     await page.getByRole("button", { name: "Delete project" }).click();
     await page.waitForURL(base + "/");
+    assert.equal((await local.db.query("select count(*)::int n from storage.objects where name like $1", [project + "%"])).rows[0].n, 0, "no photos left behind");
+  });
+
+  await step("delete the account, and only that account", async () => {
+    await go("/account");
+    await page.getByRole("button", { name: "Delete account" }).click();
+    await page.getByRole("button", { name: "Delete account" }).click();
+    await page.waitForURL(/sign-in/);
+    assert.deepEqual((await local.db.query("select email from auth.users")).rows, [{ email: "other@example.com" }]);
     assert.equal((await local.db.query("select count(*)::int n from storage.objects")).rows[0].n, 0, "no photos left behind");
+    await go("/");
+    assert.match(page.url(), /sign-in/);
   });
   assert.deepEqual(faults, [], "no errors in the browser");
   console.log("All steps passed.");
