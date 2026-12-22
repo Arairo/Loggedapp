@@ -12,7 +12,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       <div className="mt-10 w-full max-w-md justify-self-center lg:mt-0">
         <h1 className="text-[3.25rem]">Logged</h1>
         <p className="mt-3 text-[1.3125rem]">Every project you build, kept in one place from first idea to finished.</p>
-        <SignIn problem={problem ? "That sign-in link has expired or was opened in a different browser. Ask for a new code." : ""} />
+        <SignIn problem={problem ? "That sign-in link has expired or was opened in a different browser. Ask for a new one." : ""} />
       </div>
     </main>
   );

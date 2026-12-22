@@ -24,7 +24,7 @@ export default async function Page() {
         <h1 className="mb-4 text-[2.125rem]">Your account</h1>
         <div className="rows">
           <Profile name={rows[0]?.display_name ?? ""} course={rows[0]?.course ?? ""} />
-          <div className="flex min-h-16 flex-col justify-center py-2 leading-tight"><span className="break-words font-semibold">{data.user?.email}</span><span className="small">Your sign-in codes go here</span></div>
+          <div className="flex min-h-16 flex-col justify-center py-2 leading-tight"><span className="break-words font-semibold">{data.user?.email}</span><span className="small">Your sign-in emails go here</span></div>
         </div>
         {shared.length > 0 && (
           <section className="mt-8">

@@ -36,17 +36,21 @@ Dashboard names change now and then, so look for the closest match.
 ### 3. Connect sign-in
 
 1. In Supabase, under **Authentication > URL Configuration**, set the Site URL to your Vercel address and add `https://YOUR-ADDRESS/auth/confirm` as a redirect URL.
-2. Under **Authentication > Email Templates**, add this line to both the "Confirm signup" and "Magic Link" emails, so they contain a code:
-   `<p>Your Logged code: {{ .Token }}</p>`
-3. Sign in on your site with the email you use for Supabase. The built-in email sender only writes to people in your Supabase team, and only a couple of times an hour.
-4. Then turn off new sign-ups in the Authentication settings, so nobody else can make an account yet.
+2. Sign in on your site with the email you use for Supabase, then open the link in the email **in the same browser**.
+3. Then turn off new sign-ups in the Authentication settings, so nobody else can make an account yet.
 
-If the email has a link and no code, opening the link in the same browser works too.
+Supabase's built-in email only writes to people in your Supabase team, about twice an hour, and new free projects can't change what it says. That is enough for testing on your own.
+
+### 4. Before other students join
+
+1. Add your own email sender (custom SMTP) in Supabase, so it can write to anyone.
+2. With that in place you can edit the emails. Add this line to both "Confirm sign up" and "Magic link", so people can type a code as well: `<p>Your Logged code: {{ .Token }}</p>`
+3. Add a privacy notice, then turn sign-ups back on.
 
 ### Good to know
 
 - Free Supabase projects pause after about a week without use. Shared pages stop working until you restore the project.
-- Before other students can join, you need your own email sender (custom SMTP) and a privacy notice.
+- If Supabase warns that a file has "destructive operations", that is expected for `0002`: it replaces two older pieces. On a new project there is nothing to lose.
 
 ## Checks
 

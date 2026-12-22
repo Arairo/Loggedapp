@@ -29,9 +29,9 @@ const newPage = async (options) => {
 const signIn = async (page, email) => {
   await page.goto(base);
   await page.getByLabel("Your email").fill(email);
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  await page.getByLabel(/Code sent/).fill("123456");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in with email" }).click();
+  await page.getByLabel("Code from the email").fill("123456");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL(base + "/");
 };
 const phone = { viewport: { width: 393, height: 851 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
@@ -60,12 +60,12 @@ try {
     await page.waitForTimeout(1000);
     await shot("01-sign-in");
     await page.getByLabel("Your email").fill("owner@example.com");
-    await page.getByRole("button", { name: "Email me a code" }).click();
-    await page.getByLabel(/Code sent/).fill("000000");
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("button", { name: "Sign in with email" }).click();
+    await page.getByLabel("Code from the email").fill("000000");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByText(/wrong or has expired/).waitFor();
-    await page.getByLabel(/Code sent/).fill("123456");
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByLabel("Code from the email").fill("123456");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByText("Already finished something?").waitFor();
     await shot("02-first-time");
   });
