@@ -11,7 +11,7 @@ import { getProject } from "@/lib/data";
 import { must, serverClient } from "@/lib/supabase/server";
 import type { LogEntry, Part, Step } from "@/lib/types";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; joined?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: (await getProject((await params).id)).project.title };
@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params, searchParams }: Props) {
   const { id } = await params;
   const loaded = await getProject(id);
-  const { project: p, entries, media, cover, created, first } = loaded;
+  const { project: p, team, entries, media, cover, created, first } = loaded;
   const db = await serverClient();
   const [steps, parts] = (await Promise.all([
     db.from("steps").select("*").eq("project_id", id).order("created_at").then(must),
@@ -29,7 +29,12 @@ export default async function Page({ params, searchParams }: Props) {
   const log: LogEntry[] = entries.map((e) => ({ ...e, photos: media.filter((m) => m.entry_id === e.id) }));
   const waiting = steps.filter((s) => !s.done).map((s) => s.name);
   const saved = ((await searchParams).saved ?? "").split(",").filter((x) => entries.some((e) => e.id === x));
-  const list = <Log project={id} entries={log} cover={p.cover_media_id} started={p.status !== "idea" && created <= first ? created : null} />;
+  const list = <Log project={id} entries={log} cover={p.cover_media_id} started={p.status !== "idea" && created <= first ? created : null} team={team} />;
+
+  // When a teammate has the next step, don't ask you whether it's finished.
+  const doing = steps.find((s) => !s.done && s.name === p.next_step && s.claimed_by)?.claimed_by;
+  const doer = doing && doing !== team.me ? team.people.find((x) => x.user_id === doing)?.name || "A teammate" : "";
+  const welcome = (await searchParams).joined === "1" && !team.mine && <p role="status" className="mb-5 rounded-photo bg-mat-wash px-4 py-3 leading-snug"><b>You&rsquo;re in.</b> Add your first photo or note whenever you like.</p>;
 
   if (p.status === "idea") {
     return (
@@ -37,6 +42,7 @@ export default async function Page({ params, searchParams }: Props) {
         <ProjectBar loaded={loaded} />
         <main className="page pb-32">
           <div className="max-w-xl">
+            {welcome}
             <ProjectHead loaded={loaded} tab={null} />
             <div className="mt-4">
               {cover ? <Cover loaded={loaded} /> : (
@@ -65,10 +71,11 @@ export default async function Page({ params, searchParams }: Props) {
         <div className="min-w-0 max-lg:mt-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <ProjectHead loaded={loaded} tab="Log" />
           <div className="mt-6">
+            {welcome}
             {!cover && !log.length && p.status !== "done" && (
               <Link href={`/add?project=${id}`} className="planned mb-6 flex h-56 flex-col items-center justify-center gap-2.5 text-soft hover:border-ink"><Icon name="camera" size={30} />Your first photo goes here</Link>
             )}
-            {p.status !== "done" && <NextStep key={p.next_step} project={id} next={p.next_step} waiting={waiting.filter((w) => w !== p.next_step)} first={!log.length && !steps.length} />}
+            {p.status !== "done" && <NextStep key={p.next_step} project={id} next={p.next_step} doer={doer} waiting={waiting.filter((w) => w !== p.next_step)} first={!log.length && !steps.length} />}
             {list}
           </div>
         </div>
@@ -86,7 +93,7 @@ export default async function Page({ params, searchParams }: Props) {
         </aside>
       </main>
       <Dock><AddLink project={id} /></Dock>
-      {saved.length > 0 && <SavedSheet project={id} entries={saved} next={p.next_step} waiting={waiting} ask={p.status !== "done"} />}
+      {saved.length > 0 && <SavedSheet project={id} entries={saved} next={p.next_step} waiting={waiting} ask={p.status !== "done" && !doer} />}
     </>
   );
 }

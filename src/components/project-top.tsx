@@ -6,6 +6,7 @@ import { photoSizes, photoUrl, smallPath } from "@/lib/paths";
 import { must, serverClient } from "@/lib/supabase/server";
 import { Icon } from "./icons";
 import { ShareButton } from "./share-button";
+import { TeamButton } from "./team";
 import { StatusButton } from "./status-button";
 import { Wait } from "./wait";
 
@@ -23,15 +24,16 @@ export function Cover({ loaded: { cover, project: p }, className = "" }: { loade
 
 /** The way back on a phone, then Share and Edit. */
 export async function ProjectBar({ loaded }: { loaded: Loaded }) {
-  const { project: p, entries } = loaded;
+  const { project: p, team, entries } = loaded;
   const db = await serverClient();
   const [profile] = must(await db.from("profiles").select("display_name")) as { display_name: string }[];
   return (
-    <div className="page flex h-14 items-center justify-end gap-6 lg:h-16">
+    <div className="page flex h-14 items-center justify-end gap-5 lg:h-16">
       <Link href="/" className="icon relative -ml-3 mr-auto lg:!hidden" aria-label="Back to all projects"><Icon name="back" /><Wait /></Link>
-      <ShareButton project={p.id} title={p.title} slug={p.shared ? p.slug : null} outOfDate={!!p.shared_at && p.updated_at > p.shared_at}
-        hidden={entries.filter((e) => e.is_private).length} name={profile?.display_name ?? ""} />
-      <Link href={`/projects/${p.id}/edit`} className="act relative -mr-2 px-2">Edit<Wait /></Link>
+      <TeamButton project={p.id} title={p.title} team={team} />
+      {team.mine && <ShareButton project={p.id} title={p.title} slug={p.shared ? p.slug : null} outOfDate={!!p.shared_at && p.updated_at > p.shared_at}
+        hidden={entries.filter((e) => e.is_private).length} name={profile?.display_name ?? ""} />}
+      {team.mine && <Link href={`/projects/${p.id}/edit`} className="act relative -mr-2 px-2">Edit<Wait /></Link>}
     </div>
   );
 }

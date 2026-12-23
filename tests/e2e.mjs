@@ -300,8 +300,139 @@ try {
     assert.ok(fresh.url().startsWith(base + "/"), "never leaves Logged");
     await fresh.goto(`${base}/account`);
     await fresh.getByRole("button", { name: "Delete account" }).click();
-    await fresh.getByRole("button", { name: "Delete account" }).click();
+    await fresh.getByRole("button", { name: "Delete everything" }).click();
     await fresh.waitForURL(/sign-in/);
+  });
+
+  await step("a team: invite, join, write, hide, claim a step, clash, hand over, delete", async () => {
+    const quick = await newPage({ viewport: { width: 1280, height: 900 } }), mate = await newPage(phone);
+    // Owner makes a project with a hidden photo and an open one.
+    await quick.goto(base + "/sign-in");
+    await quick.getByLabel("Your email").fill("lead@example.com");
+    await quick.getByRole("button", { name: "Continue with email" }).click();
+    await quick.getByLabel("Code from the email").fill("123456");
+    await quick.getByRole("button", { name: "Sign in", exact: true }).click();
+    await quick.getByLabel(/Your name/).fill("Aina");
+    await quick.getByRole("button", { name: "Save and start" }).click();
+    await quick.getByLabel("What are you building?").fill("Team rover");
+    await quick.getByRole("button", { name: "Start this project" }).click();
+    await quick.getByRole("button", { name: "Create project" }).click();
+    await quick.waitForURL(/projects\/[0-9a-f-]{36}/);
+    const id = quick.url().split("/").at(-1), at = `${base}/projects/${id}`;
+    const log = async (p, words, { photo, onlyMe } = {}) => {
+      await p.goto(`${base}/add?project=${id}`);
+      await p.getByLabel("What happened?").fill(words);
+      if (photo) { await p.getByLabel("Choose photos").setInputFiles(photo); await p.getByRole("button", { name: "Remove photo" }).waitFor(); }
+      if (onlyMe) await p.getByRole("button", { name: "Only me" }).click();
+      await p.getByRole("button", { name: "Save", exact: true }).click();
+      await p.getByRole("dialog").waitFor();
+      await p.goto(at);
+    };
+    await log(quick, "Frame is welded.", { photo: fixtures[0] });
+    await log(quick, "Aina's private worry.", { photo: fixtures[3], onlyMe: true });
+    assert.equal(await quick.getByText("You, ").count(), 0, "no names while you work alone");
+    await quick.getByRole("button", { name: "Invite", exact: true }).click();
+    await quick.getByRole("button", { name: "Send an invite link" }).click();
+    const link = await quick.getByLabel("Invite link").inputValue();
+    assert.match(link, /\/join\/[\w-]{43}$/);
+
+    // A chat app's preview, or anyone signed out, learns nothing from the link.
+    const peek = await (await fetch(link)).text();
+    assert.ok(!peek.includes("Team rover") && !peek.includes("Aina"));
+
+    await mate.goto(link);
+    await mate.getByRole("heading", { name: /invited to a project/ }).waitFor();
+    await mate.screenshot({ path: `${shots}/30-invited.png` });
+    await mate.getByLabel("Your email").fill("mate@example.com");
+    await mate.getByRole("button", { name: "Continue with email" }).click();
+    await mate.getByLabel("Code from the email").fill("123456");
+    await mate.getByRole("button", { name: "Sign in", exact: true }).click();
+    await mate.getByRole("button", { name: "Save and start" }).click(); // skips the name
+    await mate.getByRole("heading", { name: "Join Team rover?" }).waitFor();
+    await mate.getByLabel(/Your name/).fill("Ben");
+    await mate.screenshot({ path: `${shots}/31-join.png`, fullPage: true });
+    await mate.getByRole("button", { name: "Join", exact: true }).click();
+    await mate.getByText("You\u2019re in.").waitFor();
+    await mate.getByText("Frame is welded.").waitFor();
+    assert.equal(await mate.getByText("private worry").count(), 0);
+    for (const name of ["Share", "Edit"]) assert.equal(await mate.getByRole("button", { name, exact: true }).or(mate.getByRole("link", { name, exact: true })).count(), 0);
+    await mate.goto(`${at}/edit`);
+    assert.equal(mate.url(), at);
+
+    // The hidden photo is refused by its exact address.
+    const hidden = (await local.db.query("select m.path from media m join entries e on e.id = m.entry_id where e.is_private and e.project_id = $1", [id])).rows[0].path;
+    assert.equal((await mate.request.get(`${base}/photo/${hidden}`)).status(), 404);
+    assert.equal((await quick.request.get(`${base}/photo/${hidden}`)).status(), 200);
+    await mate.goto(`${base}/search?q=worry`);
+    await mate.getByText("Nothing matches").waitFor();
+
+    await log(mate, "Motors fitted.", { photo: fixtures[1] });
+    await quick.goto(at);
+    await quick.locator("[id^=entry-]", { hasText: "Motors fitted." }).getByText("Ben, ").waitFor();
+    await quick.locator("[id^=entry-]", { hasText: "Motors fitted." }).getByText("New", { exact: true }).waitFor();
+
+    // Claim a step. The other person sees who has it.
+    await mate.goto(`${at}/plan`);
+    await mate.getByLabel("Add a step").fill("Wire the lights");
+    await mate.getByRole("button", { name: "Add", exact: true }).click();
+    await mate.getByRole("button", { name: /Wire the lights.*options/ }).click();
+    await mate.getByRole("button", { name: "I'll do this" }).click();
+    await mate.getByText("You're doing this").waitFor();
+    await quick.goto(`${at}/plan`);
+    await quick.getByText("Ben is doing this").waitFor();
+    await quick.screenshot({ path: `${shots}/32-team-plan.png` });
+
+    // Two people change the notes at once: the second is told, not overwritten.
+    await quick.getByRole("button", { name: "Write it Notes" }).click();
+    await mate.getByRole("button", { name: "Write it Notes" }).click();
+    await mate.getByRole("textbox", { name: "Notes" }).fill("Ben's notes");
+    await mate.getByRole("button", { name: "Save", exact: true }).click();
+    await mate.locator("main p").filter({ hasText: "Ben's notes" }).waitFor();
+    await quick.getByRole("textbox", { name: "Notes" }).fill("Aina's notes");
+    await quick.getByRole("button", { name: "Save", exact: true }).click();
+    await quick.getByText(/A teammate changed this/).waitFor();
+
+    await quick.goto(base);
+    await quick.getByText("With Ben").waitFor();
+    await mate.goto(at);
+    await mate.screenshot({ path: `${shots}/33-team-phone.png` });
+
+    // The owner can't delete their account and take the team's work with them.
+    await quick.goto(`${base}/account`);
+    await quick.getByRole("button", { name: "Delete account" }).click();
+    await quick.getByRole("button", { name: "Delete everything" }).click();
+    await quick.getByText(/Team rover has a team in it/).waitFor();
+    assert.equal((await quick.request.get(`${base}/photo/${hidden}`)).status(), 200, "refusing leaves every photo alone");
+    await quick.goto(at);
+    await quick.getByRole("button", { name: "Team", exact: true }).click();
+    await quick.getByRole("button", { name: "Change Ben" }).click();
+    await quick.waitForTimeout(300);
+    await quick.screenshot({ path: `${shots}/34-team-sheet.png` });
+    await quick.getByRole("button", { name: "Make owner" }).click();
+    await quick.getByRole("button", { name: "Make owner" }).click();
+    await quick.getByRole("button", { name: "Leave this project" }).waitFor();
+    await quick.goto(`${base}/account`);
+    await quick.getByRole("button", { name: "Delete account" }).click();
+    await quick.getByRole("radio", { name: /Leave it with the team/ }).waitFor();
+    await quick.getByRole("button", { name: "Delete everything" }).click();
+    await quick.waitForURL(/sign-in/);
+    await mate.goto(at);
+    await mate.locator("[id^=entry-]", { hasText: "Frame is welded." }).getByText("Former teammate").waitFor();
+    assert.equal(await mate.locator("[id^=entry-] img").first().evaluate(async (i) => { await i.decode(); return i.naturalWidth > 0; }), true);
+    assert.equal((await local.db.query("select count(*)::int n from storage.objects where name like $1", [hidden.slice(0, -4) + "%"])).rows[0].n, 0, "their Only me photo is gone");
+    await mate.goto(link);
+    await mate.getByText("This invite doesn\u2019t work").waitFor(); // handing over stops old links
+    await mate.goto(`${at}/edit`);
+    await mate.getByRole("button", { name: "Delete project" }).click();
+    await mate.getByRole("button", { name: "Delete project" }).click();
+    await mate.waitForURL(base + "/");
+    await mate.goto(`${base}/account`);
+    await mate.getByRole("button", { name: "Delete account" }).click();
+    await mate.getByRole("button", { name: "Delete everything" }).click();
+    await mate.waitForURL(/sign-in/);
+    await mate.getByRole("link", { name: "What Logged keeps about you" }).click();
+    await mate.getByRole("link", { name: "Baca dalam Bahasa Melayu" }).click();
+    await mate.getByRole("heading", { name: "Privasi" }).waitFor();
   });
 
   await step("ideas, paused and finished projects", async () => {
@@ -435,7 +566,7 @@ try {
   await step("delete the account, and only that account", async () => {
     await go("/account");
     await page.getByRole("button", { name: "Delete account" }).click();
-    await page.getByRole("button", { name: "Delete account" }).click();
+    await page.getByRole("button", { name: "Delete everything" }).click();
     await page.waitForURL(/sign-in/);
     assert.deepEqual((await local.db.query("select email from auth.users")).rows, [{ email: "other@example.com" }]);
     assert.equal((await local.db.query("select count(*)::int n from storage.objects")).rows[0].n, 0, "no photos left behind");

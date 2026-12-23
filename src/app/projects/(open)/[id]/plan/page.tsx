@@ -20,7 +20,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <div className="page"><ProjectHead loaded={loaded} tab="Plan" /></div>
       <main className="page grid items-start gap-x-14 gap-y-7 pb-32 pt-6 xl:grid-cols-2 xl:grid-rows-[auto_1fr] lg:pb-16">
         <PlanText project={id} field="summary" title="What it should do" value={p.summary} max={300} empty="Say what it's for, in a sentence or two." />
-        <Steps project={id} steps={steps} next={p.next_step} />
+        <Steps project={id} steps={steps} next={p.next_step} team={loaded.team} />
         <PlanText project={id} field="plan" title="Notes" value={p.plan} max={20000} empty="Sizes, wiring, anything you'd hate to work out twice." />
       </main>
       <Dock><AddLink project={id} /></Dock>

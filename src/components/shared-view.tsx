@@ -14,8 +14,8 @@ export function SharedView({ page: p, src }: { page: Page; src: (photo: string) 
   const first = p.entries[0]?.happened_on;
   const last = p.entries.at(-1)?.happened_on;
   // The same idea as the title block in the corner of an engineering drawing. Empty boxes are left out.
-  const small = [["Built by", p.author], ["Course", p.course], ["Started", first && showFull(first)], [p.status === "done" ? "Finished" : "Last worked on", last && showFull(last)]].filter(([, v]) => v);
-  const wide = [["What I did", p.my_part], ["Who helped", p.team_part]].filter(([, v]) => v);
+  const small = [["Built by", [p.author, ...(p.team ?? [])].filter(Boolean).join(", ")], ["Course", p.course], ["Started", first && showFull(first)], [p.status === "done" ? "Finished" : "Last worked on", last && showFull(last)]].filter(([, v]) => v);
+  const wide = [[p.team?.length && p.author ? `What ${p.author} did` : "What I did", p.my_part], ["Who helped", p.team_part]].filter(([, v]) => v);
   const h2 = "mt-11 !text-[1.625rem] print:mt-4 print:!text-base";
   return (
     <main className="mx-auto max-w-3xl pb-16 sm:px-5 sm:pt-8 print:max-w-none print:p-0">

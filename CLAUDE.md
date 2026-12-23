@@ -17,8 +17,10 @@ Read SPEC.md first. The rules in "Rules that must not break" win over any reques
 - Every table has row-level security and explicit column grants. Never fix "permission denied" by granting to `anon`.
 - Your own photos go through `src/app/photo`, never a signed link, so phones can keep them.
 - `anon` may call `get_shared_project` and nothing else.
-- Access is decided by `can_access_project`. Change it there, not in each policy.
-- Any new table needs policies, grants and a case in `tests/access.test.ts`.
+- Which projects you may open is decided by `private.my_projects()`. Change it there, not in each policy. Being able to open a project is not enough for owner actions: those also check `private.is_owner`.
+- Never loop over "every project I can read" to delete something. That includes teammates' projects. Filter by `owner_id`.
+- A change that a rule blocks touches 0 rows and gives no error. Ask for the changed row back and say so when there is none.
+- Any new table needs policies, grants and a case in `tests/access.test.ts` or `tests/teams.test.ts`.
 
 ## Style
 - Plain words, sentence case. A button keeps the same name everywhere.

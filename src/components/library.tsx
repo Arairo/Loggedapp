@@ -9,6 +9,7 @@ import { photoSizes, photoUrl, smallPath } from "@/lib/paths";
 import type { Size, Status, Tile } from "@/lib/types";
 import { Ago } from "./ago";
 import { Icon } from "./icons";
+import { NewCount } from "./seen";
 import { Wait } from "./wait";
 
 type Group = ReturnType<typeof groups>[number];
@@ -106,7 +107,8 @@ function Words({ tile: t }: { tile: Sized }) {
     <span className={"words block min-w-0"}>
       <span className={`name head break-words ${t.size === "L" ? "block text-[1.125rem] lg:text-[1.5rem]" : t.size === "M" ? "block text-[1.125rem] lg:text-[1.25rem]" : "line-clamp-2 text-[1.0625rem]"}`}>{t.title}</span>
       {t.size !== "S" && t.next_step && t.status !== "done" && <span className="mt-1 line-clamp-3 leading-snug"><span className="font-semibold text-mat">Next</span> {t.next_step}</span>}
-      <span className="small mt-0.5 block">{when}</span>
+      <span className="small mt-0.5 block">{when}{t.news.length > 0 && <>. <NewCount project={t.id} times={t.news} /></>}</span>
+      {t.with.length > 0 && <span className="small block truncate">With {t.with.join(", ")}</span>}
     </span>
   );
 }

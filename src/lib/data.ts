@@ -3,7 +3,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { dayOf } from "./dates";
 import { must, serverClient } from "./supabase/server";
-import type { Entry, Media, Project, Tile } from "./types";
+import type { Entry, Media, Person, Project, Team, Tile } from "./types";
 
 type Db = Awaited<ReturnType<typeof serverClient>>;
 
@@ -17,16 +17,32 @@ export async function all<T = unknown>(db: Db, table: string, columns = "*"): Pr
   }
 }
 
+/** The signed-in person's id. src/proxy.ts has already checked they are signed in. */
+export const getMe = cache(async () => {
+  const { data } = await (await serverClient()).auth.getClaims();
+  if (!data?.claims) notFound();
+  return data.claims.sub;
+});
+
+/** Everyone in your team projects. Null until 0004_teams.sql has been run, and then everything else still works. */
+const getPeople = cache(async () => {
+  const { data, error } = await (await serverClient()).rpc("team_people");
+  if (error?.code === "PGRST202" || error?.code === "42883") return null;
+  return must({ data, error }) as (Person & { project_id: string })[];
+});
+
 export const getProject = cache(async (id: string) => {
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const db = await serverClient();
   const [project] = must(await db.from("projects").select("*").eq("id", id)) as Project[];
   if (!project) notFound();
+  const [me, all] = await Promise.all([getMe(), getPeople()]);
+  const team: Team = { me, mine: project.owner_id === me, ready: all !== null, people: (all ?? []).filter((p) => p.project_id === id) };
   const [entries, media] = (await Promise.all([
     db.from("entries").select("*").eq("project_id", id).order("happened_on", { ascending: false }).order("created_at", { ascending: false }).then(must),
     db.from("media").select("*").eq("project_id", id).order("position").then(must),
   ])) as [Entry[], Media[]];
-  return { project, entries, media, cover: media.find((m) => m.id === project.cover_media_id) ?? null, ...span(project, entries) };
+  return { project, team, entries, media, cover: media.find((m) => m.id === project.cover_media_id) ?? null, ...span(project, entries) };
 });
 
 /** When a project began and was last worked on, from its log. */
@@ -39,16 +55,23 @@ export function span(project: Pick<Project, "id" | "created_at">, entries: Pick<
 /** Every project, newest work first, for the home page and the side list. */
 export const getLibrary = cache(async (): Promise<Tile[]> => {
   const db = await serverClient();
-  const columns = "id,title,summary,status,next_step,cover_media_id,created_at";
+  const columns = "id,owner_id,title,summary,status,next_step,cover_media_id,created_at";
   const read = (names: string) => db.from("projects").select(names).order("updated_at", { ascending: false });
-  const [sized, entries] = await Promise.all([read(`${columns},size`), all<Pick<Entry, "project_id" | "happened_on">>(db, "entries", "project_id,happened_on")]);
+  const [sized, entries, me, people] = await Promise.all([
+    read(`${columns},size`), all<Pick<Entry, "project_id" | "happened_on" | "author_id" | "created_at">>(db, "entries", "project_id,happened_on,author_id,created_at"), getMe(), getPeople(),
+  ]);
   // Until 0003_sizes.sql has been run there is no size column. Everything else still works.
   const projects = must(sized.error?.code === "42703" ? await read(columns) : sized) as unknown as (Project & { size?: Tile["size"] })[];
+  // In someone else's project, the size of the block is kept with your place in the team.
+  const sizes = people?.length ? (must(await db.from("project_members").select("project_id,size").eq("user_id", me)) as { project_id: string; size: Tile["size"] }[]) : [];
   const covers = projects.flatMap((p) => p.cover_media_id ?? []);
   const media = covers.length ? (must(await db.from("media").select("id,path").in("id", covers)) as Pick<Media, "id" | "path">[]) : [];
   const path = new Map(media.map((m) => [m.id, m.path]));
   return projects.map((p) => ({
-    id: p.id, title: p.title, summary: p.summary, status: p.status, next_step: p.next_step, size: p.size ?? null,
+    id: p.id, title: p.title, summary: p.summary, status: p.status, next_step: p.next_step,
+    size: (p.owner_id === me ? p.size : sizes.find((s) => s.project_id === p.id)?.size) ?? null,
     photo: path.get(p.cover_media_id ?? "") ?? null, last: span(p, entries).last,
+    with: (people ?? []).filter((x) => x.project_id === p.id && x.user_id !== me && x.role !== "left").map((x) => x.name || "A teammate"),
+    news: entries.filter((e) => e.project_id === p.id && e.author_id !== me).map((e) => e.created_at).sort().slice(-20),
   }));
 });

@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
-import { addStep, removeItem, savePlan, setNext, tickStep, type Result } from "@/app/projects/actions";
-import type { Step } from "@/lib/types";
+import { addStep, claimStep, removeItem, savePlan, setNext, tickStep, type Result } from "@/app/projects/actions";
+import type { Step, Team } from "@/lib/types";
 import { Tick } from "./icons";
 import { Sheet } from "./sheet";
 
@@ -15,7 +15,7 @@ export function PlanText({ project, field, title, value, max, empty }: { project
       <p className="whitespace-pre-wrap break-words">{value || <span className="text-soft">{empty}</span>}</p>
       {draft !== null && (
         <Sheet title={title} onClose={() => { setDraft(null); setError(null); }}>
-          <form className="mt-2 grid gap-4" onSubmit={(e) => { e.preventDefault(); start(async () => { const p = await savePlan(project, field, draft); setError(p); if (!p) setDraft(null); }); }}>
+          <form className="mt-2 grid gap-4" onSubmit={(e) => { e.preventDefault(); start(async () => { const p = await savePlan(project, field, draft, value); setError(p); if (!p) setDraft(null); }); }}>
             <textarea className="field" rows={field === "plan" ? 10 : 4} maxLength={max} aria-label={title} value={draft} onChange={(e) => setDraft(e.target.value)} />
             <button className="btn btn-main btn-big" disabled={busy}>{busy ? "Saving" : "Save"}</button>
             {error && <p role="alert" className="font-semibold text-fault">{error}</p>}
@@ -26,7 +26,9 @@ export function PlanText({ project, field, title, value, max, empty }: { project
   );
 }
 
-export function Steps({ project, steps, next }: { project: string; steps: Step[]; next: string }) {
+export function Steps({ project, steps, next, team }: { project: string; steps: Step[]; next: string; team: Team }) {
+  const together = team.people.length > 1;
+  const by = (s: Step) => !together || !s.claimed_by || isDone(s) ? "" : s.claimed_by === team.me ? "You're doing this" : `${team.people.find((p) => p.user_id === s.claimed_by)?.name || "A teammate"} is doing this`;
   const [open, setOpen] = useState<Step | null>(null);
   const [flip, setFlip] = useState<Record<string, boolean>>({}); // shows a tick at once, before the save comes back
   const [error, setError] = useState<Result>(null);
@@ -48,7 +50,7 @@ export function Steps({ project, steps, next }: { project: string; steps: Step[]
           return (
             <li key={s.id} className="flex">
               <button role="checkbox" aria-checked={isDone(s)} aria-label={s.name} className="flex-none py-3.5 pr-3.5" onClick={() => toggle(s)}><Tick done={isDone(s)} /></button>
-              <button className={`min-w-0 flex-1 break-words py-3.5 text-left leading-snug ${isNext ? "font-bold" : ""}`} onClick={() => setOpen(s)}>{s.name}{isNext && <span className="block text-base font-semibold text-mat">Next</span>}<span className="sr-only">, options</span></button>
+              <button className={`min-w-0 flex-1 break-words py-3.5 text-left leading-snug ${isNext ? "font-bold" : ""}`} onClick={() => setOpen(s)}>{s.name}{isNext && <span className="block text-base font-semibold text-mat">Next</span>}{by(s) && <span className="small block font-normal">{by(s)}</span>}<span className="sr-only">, options</span></button>
             </li>
           );
         })}
@@ -62,6 +64,9 @@ export function Steps({ project, steps, next }: { project: string; steps: Step[]
         <Sheet title={open.name} onClose={() => setOpen(null)}>
           <div className="mt-3 grid gap-2.5">
             {!open.done && open.name !== next && <button className="btn btn-main btn-big" disabled={busy} onClick={() => run(() => setNext(project, open.name), () => setOpen(null))}>Do this next</button>}
+            {together && !open.done && (open.claimed_by === team.me
+              ? <button className="btn" disabled={busy} onClick={() => run(() => claimStep(project, open.id, false), () => setOpen(null))}>Take my name off</button>
+              : <button className="btn" disabled={busy} onClick={() => run(() => claimStep(project, open.id, true), () => setOpen(null))}>{open.claimed_by ? "I'll do this instead" : "I'll do this"}</button>)}
             <button className="btn !text-fault" disabled={busy} onClick={() => run(async () => (await removeItem(project, "steps", open.id)) ?? (open.name === next ? setNext(project, "") : null), () => setOpen(null))}>Remove this step</button>
           </div>
         </Sheet>

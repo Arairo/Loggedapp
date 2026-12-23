@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AddLink, Dock, Header } from "@/components/header";
 import { YearPicture } from "@/components/year-picture";
-import { all, span } from "@/lib/data";
+import { all, getMe, span } from "@/lib/data";
 import { shortMonth } from "@/lib/dates";
 import { photoSizes, photoUrl } from "@/lib/paths";
 import { must, serverClient } from "@/lib/supabase/server";
@@ -18,9 +18,10 @@ export default async function Page({ params }: Props) {
   const { year } = await params;
   if (!/^20\d\d$/.test(year)) notFound();
   const db = await serverClient();
-  const [projects, entries] = await Promise.all([
+  const [projects, entries, me] = await Promise.all([
     all<Project>(db, "projects", "id,title,status,cover_media_id,created_at"),
-    all<Entry>(db, "entries", "project_id,kind,happened_on"),
+    all<Entry>(db, "entries", "project_id,author_id,kind,happened_on"),
+    getMe(),
   ]);
   const covers = projects.flatMap((p) => p.cover_media_id ?? []);
   const media = covers.length ? (must(await db.from("media").select("id,path").in("id", covers)) as Pick<Media, "id" | "path">[]) : [];
@@ -30,7 +31,7 @@ export default async function Page({ params }: Props) {
     const { created, last } = span(p, entries);
     if (!days.length && !(created.startsWith(year) && last === created)) return [];
     const finished = p.status === "done" && last.startsWith(year);
-    return [{ ...p, finished, fixed: days.filter((e) => e.kind === "fix").length, last: days.map((e) => e.happened_on).sort().at(-1) ?? created,
+    return [{ ...p, finished, fixed: days.filter((e) => e.kind === "fix" && e.author_id === me).length, last: days.map((e) => e.happened_on).sort().at(-1) ?? created,
       word: finished ? "Finished" : p.status === "paused" ? "Paused" : p.status === "done" ? "Finished later" : "Still building", path: media.find((m) => m.id === p.cover_media_id)?.path ?? null }];
   }).sort((a, b) => b.last.localeCompare(a.last));
 

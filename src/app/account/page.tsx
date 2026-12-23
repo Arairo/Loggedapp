@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
-import { deleteAccount, signOut, stopSharing } from "../projects/actions";
+import Link from "next/link";
+import { signOut, stopSharing } from "../projects/actions";
 import { ConfirmButton } from "@/components/confirm-button";
+import { DeleteAccount } from "@/components/delete-account";
 import { DownloadAll } from "@/components/download-all";
 import { AddLink, Dock, Header } from "@/components/header";
 import { Profile } from "@/components/profile";
 import { ThemeChoice } from "@/components/theme";
+import { getMe } from "@/lib/data";
 import { dayOf, showDay } from "@/lib/dates";
 import { must, serverClient } from "@/lib/supabase/server";
 import type { Project } from "@/lib/types";
@@ -13,11 +16,13 @@ export const metadata: Metadata = { title: "Your account" };
 
 export default async function Page() {
   const db = await serverClient();
-  const [{ data }, rows, projects] = await Promise.all([
+  const [me, { data }, rows, projects] = await Promise.all([
+    getMe(),
     db.auth.getUser(), db.from("profiles").select("display_name,course").then(must),
-    db.from("projects").select("id,title,slug,shared_at").order("title").then(must) as Promise<Project[]>,
+    db.from("projects").select("id,owner_id,title,slug,shared_at").order("title").then(must) as Promise<Project[]>,
   ]);
-  const shared = projects.filter((p) => p.shared_at);
+  const shared = projects.filter((p) => p.shared_at && p.owner_id === me);
+  const joined = projects.some((p) => p.owner_id !== me);
   return (
     <>
       <Header />
@@ -47,12 +52,13 @@ export default async function Page() {
         )}
         <section className="mt-8">
           <h2>Your projects are yours</h2>
-          <p className="mt-1.5 text-soft">{projects.length === 1 ? "One project" : `${projects.length} projects`} so far. Download everything, photos included, whenever you like.</p>
+          <p className="mt-1.5 text-soft">{projects.length === 1 ? "One project" : `${projects.length} projects`} so far. Download everything, photos included, whenever you like.{joined && " Team projects are in there too."}</p>
           <DownloadAll />
         </section>
         <div className="mt-6 flex flex-wrap items-start justify-between gap-x-6 border-t border-line pt-2">
+          <Link href="/privacy" className="act !text-ink">Privacy</Link>
           <form action={signOut}><button className="act !text-ink">Sign out</button></form>
-          <ConfirmButton label="Delete account" question="Delete your account, every project and every photo? Shared links stop working. This can't be undone." action={deleteAccount} />
+          <DeleteAccount joined={joined} />
         </div>
       </main>
       <Dock><AddLink /></Dock>

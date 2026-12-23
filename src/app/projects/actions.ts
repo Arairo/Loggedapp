@@ -5,10 +5,11 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { all, getMe } from "@/lib/data";
 import { NEXT, safeNext } from "@/lib/next";
 import { sharedPath, sharedPaths, smallPath } from "@/lib/paths";
 import { must, serverClient } from "@/lib/supabase/server";
-import type { Kind, Media, SharedProject, Size, Status, Step } from "@/lib/types";
+import type { Entry, Kind, Media, SharedProject, Size, Status, Step } from "@/lib/types";
 
 export type Result = string | null; // a message when something went wrong
 
@@ -50,8 +51,11 @@ export async function saveDetails(project: string, form: FormData): Promise<Resu
   return change(project, (db) => db.from("projects").update(values).eq("id", project));
 }
 
-export async function savePlan(project: string, field: "summary" | "plan", value: string): Promise<Result> {
+/** `before` is what the words were when you opened them, so two people can't write over each other. */
+export async function savePlan(project: string, field: "summary" | "plan", value: string, before: string): Promise<Result> {
   if (field !== "summary" && field !== "plan") return "Not saved.";
+  const [now] = must(await (await serverClient()).from("projects").select("summary,plan").eq("id", project)) as Record<"summary" | "plan", string>[];
+  if (now && now[field] !== before && now[field] !== value.trim()) return "Not saved. A teammate changed this while you were writing. Copy your words, close this, then open it again to see theirs.";
   return change(project, (db) => db.from("projects").update({ [field]: value.trim() }).eq("id", project));
 }
 
@@ -97,8 +101,14 @@ export async function saveStatus(project: string, status: Status) {
   return change(project, (db) => db.from("projects").update({ status }).eq("id", project));
 }
 
-export async function saveSize(project: string, size: Size) {
-  return change(project, (db) => db.from("projects").update({ size }).eq("id", project));
+// Your own project keeps its size itself. In a teammate's project it's kept with your place in the team.
+export async function saveSize(project: string, size: Size): Promise<Result> {
+  const me = await getMe();
+  const { error, data } = await (await serverClient()).from("projects").update({ size }).eq("id", project).eq("owner_id", me).select("id");
+  if (!error && !data.length) return change(project, (db) => db.from("project_members").update({ size }).eq("project_id", project).eq("user_id", me));
+  if (error) return `Not saved. ${error.message}`;
+  revalidatePath("/", "layout");
+  return null;
 }
 
 export async function useAsCover(project: string, photo: string) {
@@ -119,8 +129,12 @@ export async function addEntry(project: string, e: NewEntry): Promise<{ id: stri
   return { id: data as string };
 }
 
-export async function saveEntry(project: string, entry: string, body: string, happened_on: string, is_private: boolean) {
-  return change(project, (db) => db.from("entries").update({ body: body.trim(), happened_on, is_private }).eq("id", entry).eq("project_id", project));
+export async function saveEntry(project: string, entry: string, body: string, happened_on: string, is_private: boolean): Promise<Result> {
+  const { data, error } = await (await serverClient()).from("entries").update({ body: body.trim(), happened_on, is_private }).eq("id", entry).eq("project_id", project).select("id");
+  if (error) return `Not saved. ${error.message}`;
+  if (!data.length) return "Not saved. Only the person who wrote an entry can change it.";
+  revalidatePath("/", "layout");
+  return null;
 }
 
 export async function deleteEntry(project: string, entry: string): Promise<Result> {
@@ -128,7 +142,11 @@ export async function deleteEntry(project: string, entry: string): Promise<Resul
   const photos = must(await db.from("media").select("path").eq("entry_id", entry)) as Pick<Media, "path">[];
   const failed = await removeFiles(db, "project-photos", photos.flatMap((p) => [p.path, smallPath(p.path)]));
   if (failed) return `Not deleted. ${failed}`;
-  return change(project, (d) => d.from("entries").delete().eq("id", entry).eq("project_id", project));
+  const { data, error } = await db.from("entries").delete().eq("id", entry).eq("project_id", project).select("id");
+  if (error) return `Not deleted. ${error.message}`;
+  if (!data.length) return "Not deleted. Only the person who wrote it, or the project's owner, can do that.";
+  revalidatePath("/", "layout");
+  return null;
 }
 
 export async function undoEntries(project: string, entries: string[]): Promise<Result> {
@@ -226,16 +244,65 @@ export async function deleteProject(project: string): Promise<Result> {
   redirect("/");
 }
 
-export async function deleteAccount(): Promise<Result> {
+/** `team` also removes what you added to other people's projects. Without it, those entries stay, with no name. */
+export async function deleteAccount(team: boolean): Promise<Result> {
   const db = await serverClient();
-  for (const { id } of must(await db.from("projects").select("id")) as { id: string }[]) {
+  const me = await getMe();
+  const own = must(await db.from("projects").select("id,title").eq("owner_id", me)) as { id: string; title: string }[];
+  // Checked before any photo is touched. The database checks it again.
+  const { data: members, error: unsure } = await db.from("project_members").select("project_id");
+  // Unsure means stop. PGRST205 is the one exception: teams haven't been set up at all yet.
+  if (unsure && unsure.code !== "PGRST205") return "Not deleted. Logged couldn't check your teams, so it left everything alone. Try again.";
+  const shared = own.filter((p) => members?.some((m) => m.project_id === p.id));
+  if (shared.length) return `Not deleted yet. ${shared.map((p) => p.title).join(", ")} ${shared.length === 1 ? "has" : "have"} a team in it. Open it, press Team, and make someone else the owner. Or delete the project.`;
+  // Only your own projects, never everything you can see.
+  for (const { id } of own) {
     const failed = await deleteFiles(db, id);
     if (failed) return `Not deleted. ${failed}`;
+  }
+  const mine = (await all<Entry>(db, "entries", "id,project_id,author_id,is_private")).filter((e) => e.author_id === me && !own.some((p) => p.id === e.project_id) && (team || e.is_private));
+  for (const e of mine) {
+    const problem = await deleteEntry(e.project_id, e.id);
+    if (problem) return problem;
   }
   const { error } = await db.rpc("delete_my_account");
   if (error) return `Not deleted. ${error.message}`;
   await db.auth.signOut({ scope: "local" });
   redirect("/sign-in");
+}
+
+// ---- Teams. The database decides who may do what. These only pass it on.
+
+export async function createInvite(project: string): Promise<{ token: string } | { error: string }> {
+  const { data, error } = await (await serverClient()).rpc("create_invite", { p_project: project });
+  return error ? { error: "The link wasn't made. Check your connection and try again." } : { token: data as string };
+}
+export const stopInvites = async (project: string) => change(project, (db) => db.rpc("stop_invites", { p_project: project }));
+export const removeMember = async (project: string, person: string) => change(project, (db) => db.rpc("remove_member", { p_project: project, p_user: person }));
+export const handOver = async (project: string, person: string) => change(project, (db) => db.rpc("hand_over", { p_project: project, p_user: person }));
+
+export async function leaveProject(project: string): Promise<Result> {
+  const problem = await removeMember(project, await getMe());
+  if (problem) return problem;
+  redirect("/");
+}
+
+export async function joinProject(token: string, _: Result, form: FormData): Promise<Result> {
+  const db = await serverClient();
+  if (form.has("name")) {
+    if (!text(form, "name")) return "Add your name first, so your team knows who wrote what.";
+    const { error } = await db.from("profiles").upsert({ id: await getMe(), display_name: text(form, "name") });
+    if (error) return `Not saved. ${error.message}`;
+  }
+  const { data, error } = await db.rpc("join_project", { p_token: token });
+  if (error) return error.message.includes("full") ? "This team is full. Ask the owner to make room." : "This invite link doesn't work any more. Ask for a new one.";
+  revalidatePath("/", "layout");
+  redirect(`/projects/${data as string}?joined=1`);
+}
+
+export async function claimStep(project: string, step: string, claim: boolean): Promise<Result> {
+  const claimed_by = claim ? await getMe() : null;
+  return change(project, (db) => db.from("steps").update({ claimed_by }).eq("id", step).eq("project_id", project));
 }
 
 export async function saveProfile(form: FormData): Promise<Result> {

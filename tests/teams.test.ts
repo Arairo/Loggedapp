@@ -1,0 +1,189 @@
+// Tries to break into a team project from every side. Each "no" must be refused or touch nothing.
+import { beforeAll, expect, test } from "vitest";
+import { randomUUID as u } from "node:crypto";
+import { actAs, openDb } from "../dev/db.mjs";
+
+let db: any, own: string, mem: string, out: string, P: string, e1: string, ownerSecretFile: string, ownerFile: string, token: string;
+const as = (who: string | null, sql: string, args: unknown[] = []): Promise<any[]> => actAs(db, who, (t: any) => t.query(sql, args)).then((r: any) => r.rows);
+const one = async (who: string | null, sql: string, args: unknown[] = []) => (await as(who, sql, args))[0];
+const no = async (who: string | null, sql: string, args: unknown[] = []) => {
+  let rows: any[] = [];
+  try { rows = await as(who, sql, args); } catch { return; }
+  expect(rows, sql).toEqual([]);
+};
+const file = async (who: string, name = u()) => {
+  for (const s of ["", "-s"]) await as(who, "insert into storage.objects (bucket_id, name) values ('project-photos', $1)", [`${P}/${name}${s}.jpg`]);
+  return `${P}/${name}.jpg`;
+};
+const add = async (who: string, body: string, onlyMe = false, photos: string[] = []) =>
+  (await one(who, "select add_entry($1,$2,'update','2026-12-01',null,$3,$4) as id", [P, body, JSON.stringify(photos.map((path) => ({ path, width: 1, height: 1 }))), onlyMe])).id;
+const invite = async (who = own) => (await one(who, "select create_invite($1) as t", [P])).t as string;
+const people = async (who: string) => ((await one(who, "select team_people() as p")).p as any[]).map((x) => `${x.name}:${x.role}`).join();
+
+beforeAll(async () => {
+  db = await openDb();
+  [own, mem, out] = (await db.query("insert into auth.users (email) values ('o@x.my'),('m@x.my'),('x@x.my') returning id")).rows.map((r: any) => r.id);
+  for (const [id, name] of [[own, "Owner"], [mem, "Member"], [out, "Outsider"]]) await as(id, "insert into profiles (id, display_name) values ($1,$2)", [id, name]);
+  P = (await one(own, "insert into projects (title) values ('Car') returning id")).id;
+  ownerFile = await file(own);
+  ownerSecretFile = await file(own);
+  e1 = await add(own, "team note", false, [ownerFile]);
+  await add(own, "owner secret", true, [ownerSecretFile]);
+});
+
+test("an Only me photo never becomes the cover", async () =>
+  expect((await db.query("select m.path from projects p join media m on m.id = p.cover_media_id")).rows[0].path).toBe(ownerFile));
+
+test("an invite link is long, and only its fingerprint is kept", async () => {
+  token = await invite();
+  expect(token).toMatch(/^[\w-]{43}$/);
+  expect(JSON.stringify((await db.query("select * from private.project_invites")).rows)).not.toContain(token);
+});
+
+test("a link alone gives nothing away", async () => {
+  await no(null, "select peek_invite($1)", [token]);
+  await no(null, "select join_project($1)", [token]);
+  await no(mem, "select * from private.project_invites");
+  await no(mem, "select * from projects");
+  await no(mem, "insert into project_members (project_id, user_id) values ($1,$2) returning 1", [P, mem]);
+  expect((await one(mem, "select peek_invite('nope') as p")).p).toBeNull();
+  expect((await one(mem, "select peek_invite($1) as p", [token])).p).toEqual({ title: "Car", owner: "Owner", joined: null });
+});
+
+test("joining works once, twice is harmless, and the owner stays the owner", async () => {
+  await as(mem, "select join_project($1)", [token]);
+  await as(mem, "select join_project($1)", [token]);
+  await as(own, "select join_project($1)", [token]);
+  expect((await as(own, "select user_id from project_members")).map((r) => r.user_id)).toEqual([mem]);
+  expect(await people(mem)).toBe("Owner:owner,Member:member");
+  expect(await people(out)).toBe("");
+});
+
+test("a teammate sees team entries, and nothing marked Only me", async () => {
+  expect((await as(mem, "select body from entries")).map((r) => r.body)).toEqual(["team note"]);
+  expect((await as(mem, "select path from media")).map((r) => r.path)).toEqual([ownerFile]);
+  expect((await as(mem, "select name from storage.objects")).length).toBe(2);
+  expect(JSON.stringify(await one(mem, "select preview_shared_project($1)", [P]))).not.toContain("secret");
+  await no(mem, "select 1 from profiles where id <> $1", [mem]);
+});
+
+test("a hidden photo can't be reached by a side door", async () => {
+  await as(mem, "update projects set leftovers_path = $1 where id = $2", [ownerSecretFile, P]);
+  await no(mem, "select 1 from storage.objects where name = $1", [ownerSecretFile]);
+  await as(own, "update projects set leftovers_path = null where id = $1", [P]);
+  await no(mem, "select add_entry($1,'x','update','2026-12-01',null,$2)", [P, JSON.stringify([{ path: ownerSecretFile, width: 1, height: 1 }])]);
+});
+
+test("a teammate can work on the project", async () => {
+  expect((await as(mem, "update projects set plan = 'x', next_step = 'y' where id = $1 returning 1", [P])).length).toBe(1);
+  for (const t of ["parts", "steps"]) await as(mem, `insert into ${t} (project_id, name) values ($1,'x')`, [P]);
+  await as(mem, "insert into links (project_id, label, url) values ($1,'x','https://x.my')", [P]);
+  for (const t of ["parts", "steps", "links"]) expect((await as(own, `select 1 from ${t}`)).length).toBe(1);
+});
+
+test("a teammate can't act as the owner", async () => {
+  await no(mem, "update projects set owner_id = $1 where id = $2 returning 1", [mem, P]);
+  for (const set of ["title = 'x'", "my_part = 'x'", "size = 'L'"]) await no(mem, `update projects set ${set} where id = $1 returning 1`, [P]);
+  await no(mem, "delete from projects where id = $1 returning 1", [P]);
+  await no(mem, "select share_project($1,$2)", [P, u()]);
+  await no(mem, "select stop_sharing($1)", [P]);
+  await no(mem, "insert into storage.objects (bucket_id, name) values ('shared-photos', $1) returning 1", [`${P}/${u()}/a.jpg`]);
+  await no(mem, "select create_invite($1)", [P]);
+  await no(mem, "select stop_invites($1)", [P]);
+  await no(mem, "select remove_member($1,$2)", [P, own]);
+  await no(mem, "select hand_over($1,$2)", [P, mem]);
+});
+
+test("nobody changes someone else's entry", async () => {
+  await no(mem, "update entries set body = 'x' where id = $1 returning 1", [e1]);
+  await no(mem, "update entries set is_private = true where id = $1 returning 1", [e1]);
+  await no(mem, "delete from entries where id = $1 returning 1", [e1]);
+  await no(mem, "delete from media where path = $1 returning 1", [ownerFile]);
+  await no(mem, "delete from storage.objects where name = $1 returning 1", [ownerFile]);
+  await no(mem, "insert into media (project_id, entry_id, path) values ($1,$2,$3) returning 1", [P, e1, `${P}/${u()}.jpg`]);
+  await no(mem, "insert into entries (project_id, author_id, body) values ($1,$2,'x') returning 1", [P, own]);
+});
+
+test("nothing can be moved to another project", async () => {
+  const mine = (await one(mem, "insert into projects (title) values ('Mine') returning id")).id;
+  for (const t of ["entries", "parts", "links", "steps", "media"]) await no(mem, `update ${t} set project_id = $1 returning 1`, [mine]);
+  await as(mem, "delete from projects where id = $1", [mine]);
+});
+
+test("a step takes your own name and no one else's", async () => {
+  await no(mem, "update steps set claimed_by = $1 returning 1", [own]);
+  expect((await as(mem, "update steps set claimed_by = $1 returning 1", [mem])).length).toBe(1);
+  expect((await as(own, "update steps set claimed_by = null returning 1")).length).toBe(1);
+  await as(mem, "update steps set claimed_by = $1", [mem]);
+});
+
+test("block size is each person's own", async () => {
+  await as(mem, "update project_members set size = 'L' where project_id = $1", [P]);
+  await no(own, "update project_members set size = 'S' returning 1");
+  await no(mem, "update project_members set user_id = $1 returning 1", [out]);
+  expect((await one(own, "select size from projects where id = $1", [P])).size).toBeNull();
+});
+
+let memberFile: string, memberSecretFile: string, m1: string;
+test("the owner can't read a teammate's Only me entry, or a photo they haven't saved yet", async () => {
+  [memberFile, memberSecretFile] = [await file(mem), await file(mem)];
+  const unsaved = await file(mem);
+  await no(own, "select 1 from storage.objects where name = $1", [unsaved]);
+  await as(mem, "delete from storage.objects where name like $1", [unsaved.slice(0, -4) + "%"]);
+  m1 = await add(mem, "member note", false, [memberFile]);
+  await add(mem, "member secret", true, [memberSecretFile]);
+  expect((await as(own, "select body from entries")).map((r) => r.body)).not.toContain("member secret");
+  await no(own, "select 1 from storage.objects where name like $1", [memberSecretFile.slice(0, -4) + "%"]);
+  await as(own, "delete from media where project_id = $1 and path = $2", [P, memberSecretFile]);
+  expect((await as(mem, "select 1 from media where path = $1", [memberSecretFile])).length).toBe(1);
+  await no(own, "update entries set body = 'x' where id = $1 returning 1", [m1]);
+});
+
+test("the shared page has the team's work and names, and no secrets", async () => {
+  await as(own, "select share_project($1,$2)", [P, u()]);
+  const { slug } = await one(own, "select slug from projects");
+  const page = (await one(null, "select get_shared_project($1) as p", [slug])).p;
+  expect(page.team).toEqual(["Member"]);
+  expect(JSON.stringify(page)).toContain("member note");
+  expect(JSON.stringify(page)).not.toContain("secret");
+});
+
+test("someone removed is out at once, and their old link is dead", async () => {
+  await as(own, "select remove_member($1,$2)", [P, mem]);
+  for (const t of ["projects", "parts", "links", "steps", "project_members"]) await no(mem, `select 1 from ${t}`);
+  await no(mem, "select 1 from entries where not is_private");
+  await no(mem, "select 1 from storage.objects where name = any($1)", [[ownerFile, memberFile]]);
+  await no(mem, "select add_entry($1,'x','update','2026-12-01',null,'[]')", [P]);
+  await no(mem, "insert into storage.objects (bucket_id, name) values ('project-photos',$1) returning 1", [`${P}/${u()}.jpg`]);
+  await no(mem, "select join_project($1)", [token]);
+  expect((await as(mem, "select body from entries")).map((r) => r.body)).toEqual(["member secret"]); // still theirs to download
+  expect(await people(own)).toBe("Owner:owner,Member:left");
+  expect((await as(own, "select 1 from steps where claimed_by is not null")).length).toBe(0);
+});
+
+test("stopped and expired links don't work", async () => {
+  const stopped = await invite();
+  await as(own, "select stop_invites($1)", [P]);
+  await no(out, "select join_project($1)", [stopped]);
+  const old = await invite();
+  await db.query("update private.project_invites set expires_at = now() - interval '1 second'");
+  await no(out, "select join_project($1)", [old]);
+  expect((await one(out, "select peek_invite($1) as p", [old])).p).toBeNull();
+});
+
+test("deleting an account never takes the team's work with it", async () => {
+  await as(mem, "select join_project($1)", [await invite()]);
+  await no(own, "select delete_my_account()"); // hand it over first
+  await as(own, "select hand_over($1,$2)", [P, mem]);
+  await no(own, "select share_project($1,$2)", [P, u()]);
+  await as(mem, "select share_project($1,$2)", [P, u()]);
+  await as(own, "select delete_my_account()");
+  const left = (await db.query("select body, author_id from entries")).rows;
+  expect(left).toContainEqual({ body: "team note", author_id: null });
+  expect(left.map((r: any) => r.body)).not.toContain("owner secret");
+  await no(mem, "update entries set body = 'x' where author_id is null returning 1");
+  expect((await db.query("select shared -> 'team' as team from projects where id = $1", [P])).rows[0].team).toEqual([]);
+});
+
+test("a signed-out visitor can call one function only", async () =>
+  expect((await db.query("select proname from pg_proc p join pg_namespace n on n.oid = pronamespace where nspname in ('public','private') and has_function_privilege('anon', p.oid, 'execute')")).rows).toEqual([{ proname: "get_shared_project" }]));

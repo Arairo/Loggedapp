@@ -3,27 +3,32 @@ export type Size = "S" | "M" | "L";
 export type Kind = "update" | "problem" | "fix";
 
 export type Project = {
-  id: string; title: string; summary: string; status: Status; next_step: string; plan: string;
+  id: string; owner_id: string; title: string; summary: string; status: Status; next_step: string; plan: string;
   my_part: string; team_part: string; leftovers: string; leftovers_path: string | null;
   cover_media_id: string | null; slug: string | null;
   shared: SharedProject | null; shared_at: string | null; created_at: string; updated_at: string;
 };
 /** What the home page and the side list need to know about a project. */
-export type Tile = Pick<Project, "id" | "title" | "summary" | "status" | "next_step"> & { size: Size | null; photo: string | null; last: string };
+export type Tile = Pick<Project, "id" | "title" | "summary" | "status" | "next_step"> & { size: Size | null; photo: string | null; last: string; with: string[]; news: string[] };
 export type Entry = {
-  id: string; project_id: string; kind: Kind; body: string; happened_on: string;
+  id: string; author_id: string | null; project_id: string; kind: Kind; body: string; happened_on: string;
   solves_id: string | null; is_private: boolean; created_at: string;
 };
 export type Media = { id: string; project_id: string; entry_id: string; path: string; width: number; height: number; position: number };
 export type Part = { id: string; project_id: string; name: string; note: string; url: string | null; quantity: number; have: boolean };
 export type Link = { id: string; project_id: string; label: string; url: string };
-export type Step = { id: string; project_id: string; name: string; done: boolean };
+export type Step = { id: string; project_id: string; name: string; done: boolean; claimed_by?: string | null };
+
+/** Someone in a team project. "left" has gone, but their entries stay. */
+export type Person = { user_id: string; name: string; role: "owner" | "member" | "left" };
+/** Who is looking, and who else is in the project. people is empty when you work alone. */
+export type Team = { me: string; mine: boolean; ready: boolean; people: Person[] };
 
 export type LogEntry = Entry & { photos: Media[] };
 
 export type SharedProject = {
   project_id: string; shared_at: string; folder: string; title: string; summary: string; status: Status;
-  next_step: string; my_part: string; team_part: string; author: string; course: string; cover: string | null;
+  next_step: string; my_part: string; team_part: string; author: string; course: string; team?: string[]; cover: string | null;
   entries: { id: string; kind: Kind; body: string; happened_on: string; solves_id: string | null; photos: { id: string; width: number; height: number }[] }[];
   parts: { name: string; url: string | null; quantity: number }[];
   links: { label: string; url: string }[];

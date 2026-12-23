@@ -35,7 +35,7 @@ function NextForm({ project, start = "", reword = "", waiting, label, big, onDon
 }
 
 /** The top of the log: what you'll do next. Tick it and it turns solid. */
-export function NextStep({ project, next, waiting, first }: { project: string; next: string; waiting: string[]; first: boolean }) {
+export function NextStep({ project, next, waiting, first, doer }: { project: string; next: string; waiting: string[]; first: boolean; doer: string }) {
   const [editing, setEditing] = useState(false);
   const [ticked, setTicked] = useState(false);
   const [error, setError] = useState<Result>(null);
@@ -51,7 +51,7 @@ export function NextStep({ project, next, waiting, first }: { project: string; n
       <div className="pb-6">
         {next ? (
           <div className={`next flex items-stretch transition-colors ${ticked ? "!border-solid bg-mat-wash" : ""}`}>
-            <button className="min-w-0 flex-1 break-words py-3.5 pl-4 leading-snug" onClick={() => setEditing(true)}><b className="block text-mat">{ticked ? "Done" : "Next"}</b>{next}<span className="sr-only">. Change it</span></button>
+            <button className="min-w-0 flex-1 break-words py-3.5 pl-4 leading-snug" onClick={() => setEditing(true)}><b className="block text-mat">{ticked ? "Done" : "Next"}</b>{next}{doer && <span className="small block">{doer} is doing this</span>}<span className="sr-only">. Change it</span></button>
             <button className="flex w-16 flex-none justify-center pt-4" aria-label={`Done: ${next}`} disabled={ticked} onClick={() => void finish()}><Tick done={ticked} /></button>
           </div>
         ) : <NextForm project={project} waiting={waiting} label={first ? "What will you do first?" : "What's next?"} />}

@@ -4,13 +4,17 @@ import { useState, useTransition } from "react";
 import { deleteEntry, saveEntry, useAsCover, type Result } from "@/app/projects/actions";
 import { showLong } from "@/lib/dates";
 import { photoSizes, photoUrl } from "@/lib/paths";
-import type { LogEntry } from "@/lib/types";
+import type { LogEntry, Team } from "@/lib/types";
 import { Ago } from "./ago";
 import { ConfirmButton } from "./confirm-button";
 import { Icon } from "./icons";
+import { useLastSeen } from "./seen";
 import { Sheet } from "./sheet";
 
-export function Log({ project, entries, cover, started }: { project: string; entries: LogEntry[]; cover: string | null; started: string | null }) {
+export function Log({ project, entries, cover, started, team }: { project: string; entries: LogEntry[]; cover: string | null; started: string | null; team: Team }) {
+  const isNew = useLastSeen(project);
+  const together = team.people.length > 1 || entries.some((e) => !e.author_id); // names only show once there is more than one person
+  const nameOf = (id: string | null) => id === team.me ? "You" : team.people.find((p) => p.user_id === id)?.name || (id ? "A teammate" : "Former teammate");
   const [open, setOpen] = useState<string | null>(null);
   const fixOf = new Map(entries.filter((e) => e.solves_id).map((e) => [e.solves_id, e]));
   const byId = new Map(entries.map((e) => [e.id, e]));
@@ -24,11 +28,12 @@ export function Log({ project, entries, cover, started }: { project: string; ent
           return (
             <Point key={e.id} id={`entry-${e.id}`} last={!started && i === entries.length - 1} color={e.kind === "problem" ? "bg-fault" : e.kind === "fix" ? "bg-mat" : "bg-ink"}>
               <div className="flex min-h-7 items-center gap-2 text-base text-soft">
-                <span><Ago day={e.happened_on} long /></span>
+                <span>{together && <b className="font-semibold text-ink">{nameOf(e.author_id)}, </b>}<Ago day={e.happened_on} long /></span>
+                {e.author_id !== team.me && isNew(e.created_at) && <b className="rounded-small bg-mark px-1.5 text-[.9375rem] text-ink">New</b>}
                 {e.kind === "problem" && <b className="text-fault">Went wrong</b>}
                 {e.kind === "fix" && <b className="text-mat">Fixed</b>}
                 {e.is_private && <span className="ml-auto flex items-center gap-1"><Icon name="lock" size={17} />Only me</span>}
-                <button className={`icon -my-3 -mr-3 text-soft ${e.is_private ? "" : "ml-auto"}`} aria-label={`Change entry from ${showLong(e.happened_on)}`} onClick={() => setOpen(e.id)}><Icon name="more" width={3} /></button>
+                {(e.author_id === team.me || team.mine) && <button className={`icon -my-3 -mr-3 text-soft ${e.is_private ? "" : "ml-auto"}`} aria-label={`Change entry from ${showLong(e.happened_on)}`} onClick={() => setOpen(e.id)}><Icon name="more" width={3} /></button>}
               </div>
               {solves && <p className="small mt-0.5">For: <a className="underline underline-offset-2" href={`#entry-${solves.id}`}>{solves.body || "a problem"}</a></p>}
               {e.body && <p className="mt-1 max-w-[65ch] whitespace-pre-wrap break-words">{e.body}</p>}
@@ -45,7 +50,7 @@ export function Log({ project, entries, cover, started }: { project: string; ent
         })}
         {started && <Point last color="bg-ink"><p className="min-h-7 text-base text-soft"><Ago day={started} long /></p><p>Started.</p></Point>}
       </ol>
-      {editing && <EntrySheet key={editing.id} project={project} entry={editing} cover={cover} onClose={() => setOpen(null)} />}
+      {editing && <EntrySheet key={editing.id} project={project} entry={editing} cover={cover} own={editing.author_id === team.me} writer={nameOf(editing.author_id)} together={together} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -62,7 +67,7 @@ function Point({ id, last, color, children }: { id?: string; last: boolean; colo
   );
 }
 
-function EntrySheet({ project, entry: e, cover, onClose }: { project: string; entry: LogEntry; cover: string | null; onClose: () => void }) {
+function EntrySheet({ project, entry: e, cover, own, writer, together, onClose }: { project: string; entry: LogEntry; cover: string | null; own: boolean; writer: string; together: boolean; onClose: () => void }) {
   const [body, setBody] = useState(e.body);
   const [day, setDay] = useState(e.happened_on);
   const [onlyMe, setOnlyMe] = useState(e.is_private);
@@ -70,13 +75,14 @@ function EntrySheet({ project, entry: e, cover, onClose }: { project: string; en
   const [busy, start] = useTransition();
   const run = (work: () => Promise<Result>, after?: () => void) => start(async () => { const p = await work(); setError(p); if (!p) after?.(); });
   return (
-    <Sheet title="Change entry" onClose={onClose}>
-      <form className="mt-2 grid gap-4" onSubmit={(x) => { x.preventDefault(); run(() => saveEntry(project, e.id, body, day, onlyMe), onClose); }}>
+    <Sheet title={own ? "Change entry" : `${writer}'s entry`} onClose={onClose}>
+      {!own && <p className="mt-1 text-soft">Only the person who wrote it can change the words. As the owner you can use its photos as the cover, or delete it.</p>}
+      {own && <form className="mt-2 grid gap-4" onSubmit={(x) => { x.preventDefault(); run(() => saveEntry(project, e.id, body, day, onlyMe), onClose); }}>
         <textarea className="field" rows={4} maxLength={5000} aria-label="What happened?" value={body} onChange={(x) => setBody(x.target.value)} />
         <label className="flex items-center justify-between gap-4 font-semibold">Date<input type="date" className="field !min-h-12 !w-auto !py-2 font-normal" required value={day} onChange={(x) => setDay(x.target.value)} /></label>
-        <label className="flex min-h-12 items-center justify-between gap-4 leading-tight"><span><span className="block font-semibold">Only me</span><span className="small">Never shows on a shared page</span></span><input type="checkbox" className="size-6 accent-mat" checked={onlyMe} onChange={(x) => setOnlyMe(x.target.checked)} /></label>
+        <label className="flex min-h-12 items-center justify-between gap-4 leading-tight"><span><span className="block font-semibold">Only me</span><span className="small">{together ? "Hidden from your team and from the shared page" : "Never shows on a shared page"}</span></span><input type="checkbox" className="size-6 accent-mat" checked={onlyMe} onChange={(x) => setOnlyMe(x.target.checked)} /></label>
         <button className="btn btn-main btn-big" disabled={busy}>{busy ? "Saving" : "Save"}</button>
-      </form>
+      </form>}
       {e.photos.length > 0 && (
         <ul className="mt-5 grid grid-cols-3 gap-2">
           {e.photos.map((p, i) => (
