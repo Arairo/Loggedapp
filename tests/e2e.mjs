@@ -71,6 +71,8 @@ try {
     await page.getByRole("heading", { name: "Set up your account" }).waitFor();
     await shot("02-setup");
     await page.getByRole("button", { name: "Save and start" }).click();
+    await page.waitForURL(base + "/projects/new"); // where they were heading before signing in
+    await go("/");
     await page.getByText("Already finished something?").waitFor();
     await shot("02-first-time");
   });
@@ -283,6 +285,23 @@ try {
     assert.equal((await other.request.get(`${base}/photo/${project}/${photo}`)).status(), 404);
     await other.goto(`${base}/search?q=gripper`);
     await other.getByText("Nothing matches").waitFor();
+  });
+
+  await step("Google signs you in and carries on to the page you wanted", async () => {
+    const fresh = await newPage({});
+    await fresh.goto(`${base}/year/2026`);
+    await fresh.getByRole("button", { name: "Continue with Google" }).click();
+    await fresh.getByRole("button", { name: "Save and start" }).click();
+    await fresh.waitForURL(`${base}/year/2026`);
+    await fresh.goto(`${base}/auth/confirm?error=access_denied&error_code=signup_disabled`);
+    await fresh.getByText(/New accounts aren.t open yet/).waitFor();
+    await fresh.context().addCookies([{ name: "logged-next", value: "//evil.example", url: base }]);
+    await fresh.goto(`${base}/auth/next`);
+    assert.ok(fresh.url().startsWith(base + "/"), "never leaves Logged");
+    await fresh.goto(`${base}/account`);
+    await fresh.getByRole("button", { name: "Delete account" }).click();
+    await fresh.getByRole("button", { name: "Delete account" }).click();
+    await fresh.waitForURL(/sign-in/);
   });
 
   await step("ideas, paused and finished projects", async () => {

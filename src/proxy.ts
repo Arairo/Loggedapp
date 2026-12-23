@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { NEXT, nextCookie } from "@/lib/next";
 import { supabaseEnv } from "@/lib/supabase/env";
 
 // Keeps people signed in, and sends signed-out visitors to the sign-in page.
@@ -18,9 +19,14 @@ export async function proxy(request: NextRequest) {
     },
   });
   const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) return NextResponse.redirect(new URL("/sign-in", request.url));
+  if (!data?.claims) {
+    const answer = NextResponse.redirect(new URL("/sign-in", request.url));
+    const { pathname, search } = request.nextUrl;
+    if (pathname !== "/") answer.cookies.set(NEXT, pathname + search, nextCookie);
+    return answer;
+  }
   return response;
 }
 
 // Shared pages (/p/...) are left out on purpose: they never use cookies.
-export const config = { matcher: ["/", "/welcome", "/add", "/search", "/projects/:path*", "/year/:path*", "/account/:path*"] };
+export const config = { matcher: ["/", "/welcome", "/add", "/search", "/projects/:path*", "/year/:path*", "/account/:path*", "/join/:path*"] };

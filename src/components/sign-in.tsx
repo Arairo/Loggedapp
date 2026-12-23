@@ -10,7 +10,7 @@ function why({ code, status }: { code?: string; status?: number }) {
   return "The email wasn't sent. Check your connection and try again.";
 }
 
-export function SignIn({ problem }: { problem: string }) {
+export function SignIn({ google, problem }: { google: boolean; problem: string }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -26,13 +26,20 @@ export function SignIn({ problem }: { problem: string }) {
     else setSent(true);
   }
 
+  async function withGoogle() {
+    setBusy(true);
+    setError("");
+    const { error } = await browserClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/auth/confirm`, queryParams: { prompt: "select_account" } } });
+    if (error) { setBusy(false); setError("Google didn't open. Check your connection and try again."); }
+  }
+
   async function check(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const token = String(new FormData(e.currentTarget).get("code")).replace(/\s/g, "");
     setBusy(true);
     setError("");
     const { error } = await browserClient().auth.verifyOtp({ email, token, type: "email" });
-    if (!error) return location.assign("/");
+    if (!error) return location.assign("/auth/next");
     setBusy(false);
     setError("That code is wrong or has expired. Check the newest email, or send another one.");
   }
@@ -51,6 +58,12 @@ export function SignIn({ problem }: { problem: string }) {
         </form>
       ) : (
         <form onSubmit={send} className="grid gap-3.5">
+          {google && (
+            <>
+              <button type="button" className="btn btn-big" disabled={busy} onClick={() => void withGoogle()}>Continue with Google</button>
+              <p className="flex items-center gap-3 text-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
+            </>
+          )}
           <label className="font-semibold">Your email
             <input type="email" className="field mt-2 font-normal" autoComplete="email" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value.trim())} />
           </label>

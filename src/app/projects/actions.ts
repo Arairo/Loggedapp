@@ -2,8 +2,10 @@
 // Privacy is enforced by the database: every call below runs as the signed-in person.
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { NEXT, safeNext } from "@/lib/next";
 import { sharedPath, sharedPaths, smallPath } from "@/lib/paths";
 import { must, serverClient } from "@/lib/supabase/server";
 import type { Kind, Media, SharedProject, Size, Status, Step } from "@/lib/types";
@@ -250,7 +252,10 @@ export async function saveProfile(form: FormData): Promise<Result> {
 export async function finishSetup(_: Result, form: FormData): Promise<Result> {
   const problem = await saveProfile(form);
   if (problem) return problem;
-  redirect("/");
+  const jar = await cookies();
+  const next = safeNext(jar.get(NEXT)?.value);
+  jar.delete(NEXT);
+  redirect(next);
 }
 
 export async function signOut() {

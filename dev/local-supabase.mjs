@@ -26,7 +26,8 @@ export async function startLocalSupabase({ port = 54321, folder } = {}) {
     if (name.includes("..")) throw new Error("Bad path");
     return join(files, bucket, name);
   };
-  const flags = { failUploads: false, loseReplies: false };
+  const flags = { failUploads: false, loseReplies: false, google: "google@example.com", closed: false };
+  const codes = new Map(); // one-time codes from the pretend Google
 
   const userJson = (u) => ({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: {}, user_metadata: {}, created_at: u.created_at });
   const session = (u) => {
@@ -44,6 +45,18 @@ export async function startLocalSupabase({ port = 54321, folder } = {}) {
 
     if (p.startsWith("/auth/v1/")) {
       const what = p.slice(9);
+      if (what === "settings") return [200, { external: { google: !!flags.google, email: true }, disable_signup: flags.closed }];
+      if (what === "authorize") {
+        // Stands in for Google's own page: signs in as flags.google straight away.
+        const back = new URL(url.searchParams.get("redirect_to"));
+        const known = await findUser("email", flags.google);
+        if (!known && flags.closed) { back.searchParams.set("error", "access_denied"); back.searchParams.set("error_code", "signup_disabled"); return [302, back.href]; }
+        await db.query("insert into auth.users (email) values ($1) on conflict do nothing", [flags.google]);
+        const code = randomUUID();
+        codes.set(code, flags.google);
+        back.searchParams.set("code", code);
+        return [302, back.href];
+      }
       if (what === "otp") {
         const { email } = json();
         await db.query("insert into auth.users (email) values ($1) on conflict do nothing", [email.toLowerCase()]);
@@ -55,6 +68,11 @@ export async function startLocalSupabase({ port = 54321, folder } = {}) {
         const u = await findUser("email", (email ?? "").toLowerCase());
         if (!u || token !== "123456") return [403, { code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" }];
         return [200, session(u)];
+      }
+      if (what === "token" && url.searchParams.get("grant_type") === "pkce") {
+        const { auth_code } = json(), email = codes.get(auth_code);
+        codes.delete(auth_code);
+        return email ? [200, session(await findUser("email", email))] : [400, { error_code: "bad_code", msg: "Used or unknown code" }];
       }
       if (what === "token") {
         const u = await findUser("id", json().refresh_token.slice(2));
@@ -206,6 +224,7 @@ export async function startLocalSupabase({ port = 54321, folder } = {}) {
       status = e.code === "42501" ? 403 : 400;
       body = { code: e.code, message: e.message };
     }
+    if (status === 302) return res.writeHead(302, { location: body }).end();
     res.writeHead(status, { ...cors, "content-type": type ?? "application/json" });
     res.end(status === 204 ? undefined : Buffer.isBuffer(body) ? body : JSON.stringify(body ?? null));
   });
