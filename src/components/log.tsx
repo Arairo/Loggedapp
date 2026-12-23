@@ -55,7 +55,7 @@ function Point({ id, last, color, children }: { id?: string; last: boolean; colo
     <li id={id} className="grid scroll-mt-4 grid-cols-[1rem_minmax(0,1fr)] gap-4">
       <span className="relative" aria-hidden="true">
         <span className={`absolute left-[7px] top-0 w-0.5 bg-ink ${last ? "h-3" : "bottom-0"}`} />
-        <span className={`absolute left-px top-[7px] size-3.5 rounded-full ring-4 ring-white ${color}`} />
+        <span className={`absolute left-px top-[7px] size-3.5 rounded-full ring-4 ring-page ${color}`} />
       </span>
       <div className="min-w-0 pb-8">{children}</div>
     </li>

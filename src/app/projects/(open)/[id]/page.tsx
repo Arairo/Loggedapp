@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BottomLink } from "@/components/header";
+import { AddLink, Dock } from "@/components/header";
 import { Icon, Tick } from "@/components/icons";
 import { Log } from "@/components/log";
 import { NextStep, SavedSheet } from "@/components/next-step";
 import { PartRow } from "@/components/part-row";
-import { Cover, ProjectTop } from "@/components/project-top";
+import { Cover, ProjectBar, ProjectHead } from "@/components/project-top";
 import { StartButton } from "@/components/status-button";
 import { getProject } from "@/lib/data";
 import { must, serverClient } from "@/lib/supabase/server";
@@ -34,31 +34,45 @@ export default async function Page({ params, searchParams }: Props) {
   if (p.status === "idea") {
     return (
       <>
-        <ProjectTop loaded={loaded} tab={null} />
-        <main className="page pb-36">
+        <ProjectBar loaded={loaded} />
+        <main className="page pb-32">
           <div className="max-w-xl">
-            {cover ? <Cover cover={cover} title={p.title} /> : (
-              <Link href={`/add?project=${id}&sketch=1`} className="planned flex aspect-[4/3] flex-col items-center justify-center gap-2.5 text-center text-soft hover:border-ink">
-                <Icon name="pictures" size={30} /><span>Add a sketch or a photo<br />of something like it</span>
-              </Link>
-            )}
+            <ProjectHead loaded={loaded} tab={null} />
+            <div className="mt-4">
+              {cover ? <Cover loaded={loaded} /> : (
+                <Link href={`/add?project=${id}&sketch=1`} className="planned flex aspect-[4/3] flex-col items-center justify-center gap-2.5 text-center text-soft hover:border-ink">
+                  <Icon name="pictures" size={30} /><span>Add a sketch or a photo<br />of something like it</span>
+                </Link>
+              )}
+            </div>
             <h2 className="mt-7">What it should do</h2>
             <p className="mt-2 whitespace-pre-wrap break-words">{p.summary || <span className="text-soft">Nothing written yet.</span>}</p>
             <Link href={`/projects/${id}/plan`} className="act">{p.summary ? "Open the plan" : "Write the plan"}</Link>
             {log.length > 0 && <div className="mt-6">{list}<Link href={`/add?project=${id}&sketch=1`} className="act">Add another sketch</Link></div>}
+            <div className="mt-6 hidden lg:block"><StartButton project={id} /></div>
           </div>
-          <div className="bar lg:static lg:mt-6 lg:max-w-xl lg:border-0 lg:p-0"><StartButton project={id} /></div>
         </main>
+        <Dock><StartButton project={id} /></Dock>
       </>
     );
   }
 
   return (
     <>
-      <ProjectTop loaded={loaded} tab="Log" />
-      <main className="page grid gap-x-14 pb-36 pt-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:pb-16 lg:pt-8">
-        <aside className="hidden content-start gap-8 lg:grid">
-          <Cover cover={cover} title={p.title} />
+      <ProjectBar loaded={loaded} />
+      <main className="page grid content-start gap-x-14 pb-32 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] lg:grid-rows-[auto_1fr] lg:pb-16">
+        <div className="lg:col-start-2 lg:pt-1.5"><Cover loaded={loaded} className="max-lg:-mx-5 max-lg:w-screen max-lg:max-w-none max-lg:!rounded-none" /></div>
+        <div className="min-w-0 max-lg:mt-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <ProjectHead loaded={loaded} tab="Log" />
+          <div className="mt-6">
+            {!cover && !log.length && p.status !== "done" && (
+              <Link href={`/add?project=${id}`} className="planned mb-6 flex h-56 flex-col items-center justify-center gap-2.5 text-soft hover:border-ink"><Icon name="camera" size={30} />Your first photo goes here</Link>
+            )}
+            {p.status !== "done" && <NextStep key={p.next_step} project={id} next={p.next_step} waiting={waiting.filter((w) => w !== p.next_step)} first={!log.length && !steps.length} />}
+            {list}
+          </div>
+        </div>
+        <aside className="hidden content-start gap-8 lg:col-start-2 lg:grid lg:pt-6">
           <section>
             <div className="flex min-h-12 items-center justify-between"><h2>Steps</h2>{steps.length > 0 && <span className="small">{steps.filter((s) => s.done).length} of {steps.length} built</span>}</div>
             {steps.length > 0 && <ul className="rows">{steps.slice(0, 7).map((s) => <li key={s.id} className="flex gap-3.5 py-3 leading-snug"><Tick done={s.done} />{s.name}</li>)}</ul>}
@@ -70,15 +84,8 @@ export default async function Page({ params, searchParams }: Props) {
             <Link href={`/projects/${id}/parts`} className="act">{parts.length ? "See all parts and links" : "Add parts and links"}</Link>
           </section>
         </aside>
-        <div className="min-w-0">
-          {!cover && !log.length && p.status !== "done" && (
-            <Link href={`/add?project=${id}`} className="planned mb-6 flex h-56 flex-col items-center justify-center gap-2.5 text-soft hover:border-ink"><Icon name="camera" size={30} />Your first photo goes here</Link>
-          )}
-          {p.status !== "done" && <NextStep key={p.next_step} project={id} next={p.next_step} waiting={waiting.filter((w) => w !== p.next_step)} first={!log.length && !steps.length} />}
-          {list}
-        </div>
       </main>
-      <BottomLink href={`/add?project=${id}`}>Add to log</BottomLink>
+      <Dock><AddLink project={id} /></Dock>
       {saved.length > 0 && <SavedSheet project={id} entries={saved} next={p.next_step} waiting={waiting} ask={p.status !== "done"} />}
     </>
   );

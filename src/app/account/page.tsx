@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { deleteAccount, signOut, stopSharing } from "../projects/actions";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DownloadAll } from "@/components/download-all";
-import { BackBar } from "@/components/header";
+import { AddLink, Dock, Header } from "@/components/header";
 import { Profile } from "@/components/profile";
+import { ThemeChoice } from "@/components/theme";
 import { dayOf, showDay } from "@/lib/dates";
 import { must, serverClient } from "@/lib/supabase/server";
 import type { Project } from "@/lib/types";
@@ -19,13 +20,18 @@ export default async function Page() {
   const shared = projects.filter((p) => p.shared_at);
   return (
     <>
-      <BackBar />
-      <main className="mx-auto max-w-lg px-5 pb-16 pt-2">
+      <Header />
+      <main className="mx-auto max-w-lg px-5 pb-32 pt-3 lg:pb-16">
         <h1 className="mb-4 text-[2.125rem]">Your account</h1>
         <div className="rows">
           <Profile name={rows[0]?.display_name ?? ""} course={rows[0]?.course ?? ""} />
-          <div className="flex min-h-16 flex-col justify-center py-2 leading-tight"><span className="break-words font-semibold">{data.user?.email}</span><span className="small">Your sign-in emails go here</span></div>
+          <div className="flex min-h-16 flex-col justify-center py-2 leading-tight"><span className="break-words font-semibold">{data.user?.email}</span><span className="small">Your sign-in emails go here. There&rsquo;s no password.</span></div>
         </div>
+        <section className="mt-8">
+          <h2 className="mb-3">Light or dark</h2>
+          <ThemeChoice />
+          <p className="small mt-2">Kept on this device only.</p>
+        </section>
         {shared.length > 0 && (
           <section className="mt-8">
             <h2 className="mb-2">Shared right now</h2>
@@ -41,7 +47,7 @@ export default async function Page() {
         )}
         <section className="mt-8">
           <h2>Your projects are yours</h2>
-          <p className="mt-1.5 text-soft">Download everything, photos included, whenever you like.</p>
+          <p className="mt-1.5 text-soft">{projects.length === 1 ? "One project" : `${projects.length} projects`} so far. Download everything, photos included, whenever you like.</p>
           <DownloadAll />
         </section>
         <div className="mt-6 flex flex-wrap items-start justify-between gap-x-6 border-t border-line pt-2">
@@ -49,6 +55,7 @@ export default async function Page() {
           <ConfirmButton label="Delete account" question="Delete your account, every project and every photo? Shared links stop working. This can't be undone." action={deleteAccount} />
         </div>
       </main>
+      <Dock><AddLink /></Dock>
     </>
   );
 }

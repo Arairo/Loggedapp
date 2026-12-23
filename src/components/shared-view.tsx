@@ -16,17 +16,17 @@ export function SharedView({ page: p, src }: { page: Page; src: (photo: string) 
   // The same idea as the title block in the corner of an engineering drawing. Empty boxes are left out.
   const small = [["Built by", p.author], ["Course", p.course], ["Started", first && showFull(first)], [p.status === "done" ? "Finished" : "Last worked on", last && showFull(last)]].filter(([, v]) => v);
   const wide = [["What I did", p.my_part], ["Who helped", p.team_part]].filter(([, v]) => v);
-  const h2 = "mt-11 !text-[1.625rem] !font-extrabold tracking-tight print:mt-4 print:!text-base";
+  const h2 = "mt-11 !text-[1.625rem] print:mt-4 print:!text-base";
   return (
     <main className="mx-auto max-w-3xl pb-16 sm:px-5 sm:pt-8 print:max-w-none print:p-0">
-      {cover && <img src={src(cover.id)} width={cover.width} height={cover.height} alt={`${p.title}, cover photo`} className="photo max-sm:!rounded-none print:!aspect-auto print:max-h-[75mm] print:!bg-white print:!object-contain print:!object-left" />}
+      {cover && <img src={src(cover.id)} width={cover.width} height={cover.height} alt={`${p.title}, cover photo`} className="photo max-sm:!rounded-none print:!aspect-auto print:max-h-[75mm] print:!bg-transparent print:!object-contain print:!object-left" />}
       <div className="px-5 pt-6 sm:px-0 print:p-0 print:pt-3">
         <h1 className="break-words text-[3.25rem] sm:text-[4.25rem] print:!text-3xl">{p.title}</h1>
         {p.summary && <p className="mt-3.5 text-[1.3125rem] leading-snug print:mt-1 print:!text-base">{p.summary}</p>}
         {(small.length > 0 || wide.length > 0) && (
           <dl className="mt-6 grid grid-cols-2 gap-px border-[1.5px] border-ink bg-ink sm:grid-cols-4 print:mt-3 print:grid-cols-4">
-            {small.map(([name, value], i) => <div key={name} className={`bg-white px-3 py-2.5 leading-tight ${small.length % 2 && i === small.length - 1 ? "col-span-2" : ""} ${small.length === 2 ? "sm:col-span-2 print:col-span-2" : ""}`}><dt className="small">{name}</dt><dd className="break-words text-[1.0625rem] font-semibold">{value}</dd></div>)}
-            {wide.map(([name, value]) => <div key={name} className="col-span-full bg-white px-3 py-2.5 leading-snug"><dt className="small">{name}</dt><dd className="whitespace-pre-wrap break-words text-[1.0625rem] font-semibold">{value}</dd></div>)}
+            {small.map(([name, value], i) => <div key={name} className={`bg-page px-3 py-2.5 leading-tight ${small.length % 2 && i === small.length - 1 ? "col-span-2" : ""} ${small.length === 2 ? "sm:col-span-2 print:col-span-2" : ""}`}><dt className="small">{name}</dt><dd className="break-words text-[1.0625rem] font-semibold">{value}</dd></div>)}
+            {wide.map(([name, value]) => <div key={name} className="col-span-full bg-page px-3 py-2.5 leading-snug"><dt className="small">{name}</dt><dd className="whitespace-pre-wrap break-words text-[1.0625rem] font-semibold">{value}</dd></div>)}
           </dl>
         )}
         {p.status !== "done" && p.next_step && <p className="next mt-5 px-4 py-3 leading-snug print:mt-3"><b className="block text-mat">Not finished yet. Next:</b>{p.next_step}</p>}
@@ -59,7 +59,7 @@ export function SharedView({ page: p, src }: { page: Page; src: (photo: string) 
                 <li key={e.id} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-4">
                   <span className="relative" aria-hidden="true">
                     <span className={`absolute left-[7px] w-0.5 bg-ink ${i ? "top-0" : "top-3"} ${i === p.entries.length - 1 ? "h-3" : "bottom-0"}`} />
-                    <span className={`absolute left-px top-[6px] size-3.5 rounded-full ring-4 ring-white ${e.kind === "problem" ? "bg-fault" : e.kind === "fix" ? "bg-mat" : "bg-ink"}`} />
+                    <span className={`absolute left-px top-[6px] size-3.5 rounded-full ring-4 ring-page ${e.kind === "problem" ? "bg-fault" : e.kind === "fix" ? "bg-mat" : "bg-ink"}`} />
                   </span>
                   <div className="min-w-0 pb-7">
                     <p className="text-base leading-[1.625rem] text-soft">{showLong(e.happened_on)}{e.kind !== "update" && <b className={`ml-2 ${e.kind === "problem" ? "text-fault" : "text-mat"}`}>{e.kind === "problem" ? "Went wrong" : "Fixed"}</b>}</p>

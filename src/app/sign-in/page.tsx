@@ -10,8 +10,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     <main className="page grid min-h-dvh content-center gap-x-20 py-10 lg:grid-cols-2 lg:items-center">
       <div className="w-full max-w-md justify-self-center"><Drawing /></div>
       <div className="mt-10 w-full max-w-md justify-self-center lg:mt-0">
-        <h1 className="text-[3.25rem]">Logged</h1>
-        <p className="mt-3 text-[1.3125rem]">Every project you build, kept in one place from first idea to finished.</p>
+        <p className="head text-[2.75rem]">Logged</p>
+        <p className="mt-2 text-[1.25rem] text-soft">Every project you build, kept in one place from first idea to finished.</p>
+        <h1 className="mt-9 text-[1.75rem]">Sign in or create an account</h1>
+        <p className="mt-2">New here? This makes your account. Been here before? It signs you in.</p>
         <SignIn problem={problem ? "That sign-in link has expired or was opened in a different browser. Ask for a new one." : ""} />
       </div>
     </main>

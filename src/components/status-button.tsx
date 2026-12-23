@@ -38,9 +38,9 @@ export function StartButton({ project }: { project: string }) {
   const [error, setError] = useState<Result>(null);
   const [busy, start] = useTransition();
   return (
-    <>
+    <div className="grid">
       {error && <p role="alert" className="mb-2 font-semibold text-fault">{error}</p>}
-      <button className="btn btn-main btn-big" disabled={busy} onClick={() => start(async () => setError(await saveStatus(project, "building")))}>{busy ? "Starting" : "Start building"}</button>
-    </>
+      <button className="btn btn-main" disabled={busy} onClick={() => start(async () => setError(await saveStatus(project, "building")))}>{busy ? "Starting" : "Start building"}</button>
+    </div>
   );
 }

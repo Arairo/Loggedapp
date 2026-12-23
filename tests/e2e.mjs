@@ -29,9 +29,11 @@ const newPage = async (options) => {
 const signIn = async (page, email) => {
   await page.goto(base);
   await page.getByLabel("Your email").fill(email);
-  await page.getByRole("button", { name: "Sign in with email" }).click();
+  await page.getByRole("button", { name: "Continue with email" }).click();
   await page.getByLabel("Code from the email").fill("123456");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL(base + "/welcome");
+  await page.getByRole("button", { name: "Save and start" }).click();
   await page.waitForURL(base + "/");
 };
 const phone = { viewport: { width: 393, height: 851 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
@@ -60,12 +62,15 @@ try {
     await page.waitForTimeout(1000);
     await shot("01-sign-in");
     await page.getByLabel("Your email").fill("owner@example.com");
-    await page.getByRole("button", { name: "Sign in with email" }).click();
+    await page.getByRole("button", { name: "Continue with email" }).click();
     await page.getByLabel("Code from the email").fill("000000");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByText(/wrong or has expired/).waitFor();
     await page.getByLabel("Code from the email").fill("123456");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("heading", { name: "Set up your account" }).waitFor();
+    await shot("02-setup");
+    await page.getByRole("button", { name: "Save and start" }).click();
     await page.getByText("Already finished something?").waitFor();
     await shot("02-first-time");
   });
@@ -302,6 +307,58 @@ try {
     await save();
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await page.getByRole("button", { name: /Finished/ }).waitFor();
+  });
+
+  await step("the phone shows one group at a time, and home is always one tap away", async () => {
+    await go("/");
+    const group = (name) => page.getByRole("group", { name: "Show" }).getByRole("button", { name });
+    await page.getByRole("link", { name: /RC desk arm/ }).waitFor();
+    assert.equal(await page.getByRole("link", { name: /Bench lamp/ }).count(), 0);
+    await group("Done").click();
+    await page.getByRole("link", { name: /Bench lamp/ }).click();
+    await page.getByRole("heading", { name: "Bench lamp" }).waitFor();
+    await page.goBack();
+    await page.getByRole("link", { name: /Bench lamp/ }).waitFor(); // still on Done
+    await page.getByRole("link", { name: /Bench lamp/ }).click();
+    await page.getByRole("heading", { name: "Bench lamp" }).waitFor();
+    await page.getByRole("link", { name: "Projects", exact: true }).click();
+    await page.waitForURL(base + "/");
+  });
+
+  await step("change a block's size without calling it new work", async () => {
+    const row = async () => (await local.db.query("select size, updated_at from projects where title = 'RC desk arm'")).rows[0];
+    const before = await row();
+    await page.getByRole("button", { name: "Change sizes" }).click();
+    await page.getByRole("group", { name: "Size of RC desk arm" }).getByRole("button", { name: "Medium" }).click();
+    await page.locator(".block-M", { hasText: "RC desk arm" }).waitFor();
+    for (let i = 0; (await row()).size !== "M"; i++) { assert.ok(i < 40); await page.waitForTimeout(100); }
+    assert.deepEqual((await row()).updated_at, before.updated_at);
+    await page.getByRole("button", { name: "Done changing sizes" }).click();
+    await page.getByRole("button", { name: "Show as a list" }).click();
+    await page.reload();
+    await page.getByRole("button", { name: "Show as blocks" }).click();
+  });
+
+  await step("dark mode is kept, and the laptop side list can be hidden", async () => {
+    const wide = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, storageState: await page.context().storageState() })).newPage();
+    const paper = () => wide.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+    await wide.goto(base);
+    assert.equal(await paper(), "rgb(255, 255, 255)");
+    await wide.getByRole("button", { name: "Use dark colours" }).click();
+    await wide.reload();
+    assert.equal(await paper(), "rgb(27, 32, 30)");
+    await wide.getByRole("link", { name: /RC desk arm/ }).click();
+    const side = wide.getByRole("complementary", { name: "Projects" });
+    await side.getByRole("link", { name: /Bench lamp/ }).click();
+    await wide.getByRole("heading", { name: "Bench lamp" }).waitFor();
+    await wide.getByRole("button", { name: "Hide projects" }).click();
+    await side.waitFor({ state: "detached" });
+    await wide.reload();
+    assert.equal(await side.count(), 0);
+    await wide.getByRole("button", { name: "Show projects" }).click();
+    await side.getByRole("link", { name: "All projects" }).click();
+    await wide.waitForURL(base + "/");
+    await wide.context().close();
   });
 
   await step("home, search by part, and My year, on phone and laptop", async () => {

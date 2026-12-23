@@ -12,7 +12,7 @@ export function ConfirmButton({ label, question, action }: { label: string; ques
     <div className="grid justify-items-start gap-3 py-2" role="group" aria-label={question}>
       <p className="font-semibold">{question}</p>
       <div className="flex gap-2">
-        <button type="button" className="btn !border-fault !bg-fault text-white" disabled={busy}
+        <button type="button" className="btn !border-fault !bg-fault !text-on" disabled={busy}
           onClick={() => start(async () => { const e = (await action()) ?? null; setError(e); if (!e) setAsking(false); })}>
           {busy ? "Working" : label}
         </button>

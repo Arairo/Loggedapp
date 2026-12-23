@@ -1,27 +1,41 @@
 @import "tailwindcss";
 
+/* Every colour is a pair: light, dark. The page follows the device unless <html data-theme> says otherwise. */
 @theme {
-  --color-ink: #17211d;
-  --color-soft: #56635d;
-  --color-line: #d8dfdb;
-  --color-dash: #6f7f77;
-  --color-mat: #0b6549;
-  --color-mat-deep: #084a36;
-  --color-mat-wash: #e6f1ec;
-  --color-fault: #a33a0a;
+  --color-page: light-dark(#ffffff, #1b201e);
+  --color-side: light-dark(#f7f8f7, #151918);
+  --color-raise: light-dark(#ffffff, #242a28);
+  --color-ink: light-dark(#151a18, #eceeed);
+  --color-soft: light-dark(#59625e, #a9b2ae);
+  --color-line: light-dark(#e2e6e4, #333a37);
+  --color-edge: light-dark(#7e8883, #7b8681);
+  --color-dash: light-dark(#76817c, #87918c);
+  --color-mat: light-dark(#0b6549, #8ed1b6);
+  --color-mat-deep: light-dark(#084a36, #aee0cc);
+  --color-mat-wash: light-dark(#edf3f0, #26332e);
+  --color-fault: light-dark(#a33a0a, #f0ab8f);
+  --color-fault-wash: light-dark(#fbeee8, #3a2820);
+  --color-mark: light-dark(#cfe8dc, #2f5546);
+  --color-blank: light-dark(#eef1ef, #2a312e);
+  --color-on: light-dark(#ffffff, #0f1714); /* text on a filled button, tick or tag */
   --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --font-head: var(--font-archivo), "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
   --radius-photo: 3px;
   --radius-button: 10px;
+  --ease-out: cubic-bezier(.2, 0, 0, 1);
 }
 
 @layer base {
-  html { color: var(--color-ink); background: #fff; -webkit-tap-highlight-color: transparent; }
+  html { color-scheme: light dark; color: var(--color-ink); background: var(--color-page); -webkit-tap-highlight-color: transparent; scrollbar-color: var(--color-edge) transparent; }
+  html[data-theme="light"] { color-scheme: light; }
+  html[data-theme="dark"] { color-scheme: dark; }
+  ::selection { background: var(--color-mark); color: var(--color-ink); }
   body { font-family: var(--font-sans); font-size: 1.125rem; line-height: 1.4; }
-  h1, h2, h3 { text-wrap: balance; }
-  h1 { font-weight: 800; letter-spacing: -0.035em; line-height: 1.03; }
-  h2 { font-weight: 700; font-size: 1.25rem; line-height: 1.25; }
+  h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; }
+  h1 { font-weight: 700; letter-spacing: -0.022em; line-height: 1.06; }
+  h2 { font-weight: 700; font-size: 1.25rem; letter-spacing: -0.01em; line-height: 1.25; }
   :focus-visible { outline: 3px solid var(--color-mat); outline-offset: 2px; }
-  ::placeholder { color: #66736d; opacity: 1; }
+  ::placeholder { color: var(--color-soft); opacity: 1; }
   button, summary, select, label:has(input) { cursor: pointer; }
   button, a { touch-action: manipulation; }
   button { text-align: inherit; }
@@ -29,14 +43,15 @@
 }
 
 @layer components {
-  .page { max-width: 72.5rem; margin-inline: auto; padding-inline: 1.25rem; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3rem; padding: 0 1.1rem; border: 2px solid var(--color-line); border-radius: var(--radius-button); font-weight: 600; background: #fff; text-align: center; }
-  .btn:hover { border-color: var(--color-dash); }
-  .btn:active { background: #eef2f0; }
+  .page { max-width: 90rem; margin-inline: auto; padding-inline: 1.25rem; }
+  @media (min-width: 64rem) { .page { padding-inline: 2.5rem; } }
+  .head { font-family: var(--font-head); font-weight: 700; letter-spacing: -.015em; line-height: 1.15; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3rem; padding: 0 1.1rem; border: 1.5px solid var(--color-edge); border-radius: var(--radius-button); font-weight: 600; background: transparent; text-align: center; transition: transform .12s var(--ease-out), background-color .16s; }
+  .btn:active { background: var(--color-mat-wash); transform: scale(.98); }
   .btn:disabled { opacity: .6; cursor: default; }
-  .btn-main { min-height: 3.5rem; background: var(--color-mat); border-color: var(--color-mat); color: #fff; font-weight: 700; }
+  .btn-main { min-height: 3.5rem; background: var(--color-mat); border-color: var(--color-mat); color: var(--color-on); font-weight: 700; }
   .btn-main:hover, .btn-main:active { background: var(--color-mat-deep); border-color: var(--color-mat-deep); }
-  .btn-main:disabled { background: #e3e8e5; border-color: #e3e8e5; color: var(--color-soft); opacity: 1; }
+  .btn-main:disabled { background: var(--color-blank); border-color: var(--color-blank); color: var(--color-soft); opacity: 1; }
   .btn-big { width: 100%; min-height: 4rem; font-size: 1.25rem; }
   .act { display: inline-flex; align-items: center; min-height: 3rem; font-size: 1.0625rem; font-weight: 600; color: var(--color-mat); }
   .act:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -44,11 +59,11 @@
   .act:disabled { opacity: .6; }
   .icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 3rem; height: 3rem; }
   .icon:active { opacity: .5; }
-  .field { width: 100%; min-height: 3.625rem; padding: .85rem 1rem; border: 1.5px solid var(--color-dash); border-radius: var(--radius-button); background: #fff; line-height: 1.4; }
+  .field { width: 100%; min-height: 3.625rem; padding: .85rem 1rem; border: 1.5px solid var(--color-edge); border-radius: var(--radius-button); background: transparent; line-height: 1.4; }
   .field:focus { outline: none; border-color: var(--color-mat); box-shadow: 0 0 0 1px var(--color-mat); }
   .small { font-size: 1rem; color: var(--color-soft); line-height: 1.35; }
   .link { color: var(--color-mat); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
-  .photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-photo); background: #e9efec; }
+  .photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-photo); background: var(--color-blank); outline: 1px solid light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .12)); outline-offset: -1px; }
   /* Dashed means planned, solid means built, the same as on an engineering drawing. */
   .planned { border: 2px dashed var(--color-dash); border-radius: var(--radius-photo); }
   .next { border: 2px dashed var(--color-mat); border-radius: var(--radius-photo); }
@@ -60,22 +75,59 @@
   .tick[data-done="true"] { background: var(--color-mat); border-style: solid; }
   .tick[data-done="true"] path { stroke-dashoffset: 0; }
 
-  .bar { position: fixed; inset: auto 0 0; z-index: 10; background: #fff; border-top: 1px solid var(--color-line); padding: 1rem 1.25rem calc(1rem + env(safe-area-inset-bottom)); }
+  .bar { position: fixed; inset: auto 0 0; z-index: 10; background: var(--color-page); border-top: 1px solid var(--color-line); padding: .75rem 1.25rem calc(.75rem + env(safe-area-inset-bottom)); }
+  /* The way home and the main button sit apart, so a thumb can't mix them up. */
+  .dock { display: grid; grid-template-columns: 5rem minmax(0, 1fr) 5rem; align-items: center; gap: .5rem; padding: .5rem .5rem calc(.5rem + env(safe-area-inset-bottom)); }
+  .dock > .btn-main { min-height: 3.375rem; font-size: 1.125rem; }
+  .dock-item { display: grid; justify-items: center; align-content: center; gap: .125rem; min-height: 3.375rem; border-radius: var(--radius-button); font-size: .9375rem; line-height: 1.1; font-weight: 600; color: var(--color-soft); }
+  .dock-item[aria-current] { color: var(--color-mat); }
+  .dock-item:active { background: var(--color-mat-wash); }
 
-  .sheet { width: 100%; max-width: 100%; max-height: 92dvh; margin: auto 0 0; padding: .9rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); border: 0; border-radius: var(--radius-button) var(--radius-button) 0 0; color: var(--color-ink); background: #fff; overflow-y: auto; overscroll-behavior: contain; transition: translate .2s cubic-bezier(.2, 0, 0, 1); }
+  /* Blocks: the biggest come first, so the rows always fill. */
+  .blocks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem .75rem; }
+  .block > a { display: block; }
+  .block-L, .block-M { grid-column: span 2; }
+  .block-S .photo, .block-S .planned { aspect-ratio: 4 / 3; }
+  .block-M > a { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  @media (min-width: 64rem) {
+    .blocks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.25rem 1.25rem; }
+    .block-L { grid-row: span 2; }
+    .block-L > a { display: flex; flex-direction: column; height: 100%; }
+    .block-L .photo, .block-L .planned { flex: 1; min-height: 0; }
+    .block-M > a { gap: 1.25rem; }
+  }
+  .block a:active { opacity: .75; }
+  @media (hover: hover) { .block a:hover .name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
+
+  .side-row { display: flex; align-items: center; gap: .75rem; padding: .4rem .625rem; border-radius: 6px; line-height: 1.25; transition: background-color .14s; }
+  @media (hover: hover) { .side-row:hover { background: var(--color-mat-wash); } }
+  .side-row[aria-current] { background: var(--color-mat-wash); box-shadow: inset 3px 0 0 var(--color-mat); }
+
+  /* Shows on the thing you tapped when the next page takes a moment. */
+  .wait { position: absolute; inset: auto 0 0; height: 3px; background: var(--color-mat); transform-origin: left; animation: wait 2.4s .15s cubic-bezier(.1, .7, .3, 1) both; }
+
+  .sheet { width: 100%; max-width: 100%; max-height: 92dvh; margin: auto 0 0; padding: .9rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); border: 0; border-radius: var(--radius-button) var(--radius-button) 0 0; color: var(--color-ink); background: var(--color-raise); box-shadow: 0 0 0 1px light-dark(transparent, rgb(255 255 255 / .08)), 0 12px 40px rgb(0 0 0 / .22); overflow-y: auto; overscroll-behavior: contain; transition: translate .2s cubic-bezier(.2, 0, 0, 1); }
   .sheet[open] { translate: 0 0; }
   @starting-style { .sheet[open] { translate: 0 3rem; } }
-  .sheet::backdrop { background: rgb(23 33 29 / .45); }
+  .sheet::backdrop { background: light-dark(rgb(21 26 24 / .45), rgb(0 0 0 / .6)); }
   @media (min-width: 40rem) { .sheet { width: 30rem; margin: auto; border-radius: var(--radius-button); padding: 1.25rem 1.5rem 1.5rem; } }
 
   .draw path, .draw circle { stroke-dasharray: 1; animation: draw .9s cubic-bezier(.3, 0, .2, 1) both; }
 }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes wait { from { transform: scaleX(0); } to { transform: scaleX(.9); } }
+
+/* A project's photo grows from its block into its page. Everything else just swaps. */
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
+::view-transition-group(.photo-move) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
+::view-transition-old(.photo-move), ::view-transition-new(.photo-move) { height: 100%; width: 100%; object-fit: cover; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important; }
+  *, ::before, ::after, ::backdrop, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; }
 }
 @media print {
   @page { size: A4; margin: 14mm; }
+  html, html[data-theme] { color-scheme: light; }
   html { font-size: 9.5pt; }
 }

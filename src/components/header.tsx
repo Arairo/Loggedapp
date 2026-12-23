@@ -1,23 +1,27 @@
 import Link from "next/link";
 import { Icon } from "./icons";
+import { ThemeButton } from "./theme";
+import { Wait } from "./wait";
 
 /** The top of the home page, and of every page on a laptop. */
-export function Header({ bare = false, wide = false, search = true, add = "/add" }: { bare?: boolean; search?: boolean; wide?: boolean; add?: string | null }) {
+export function Header({ bare = false, wide = false, search = true, add = "/add", left }: { bare?: boolean; search?: boolean; wide?: boolean; add?: string; left?: React.ReactNode }) {
   return (
-    <header className={`page h-19 items-center justify-between gap-4 ${wide ? "hidden lg:flex" : "flex"}`}>
-      <Link href="/" className="text-[1.625rem] font-extrabold tracking-tight">Logged</Link>
-      <nav className="-mr-3 flex items-center lg:gap-3" aria-label="Main">
+    <header className={`page h-16 items-center gap-4 lg:h-19 ${wide ? "hidden lg:flex" : "flex"}`}>
+      {left}
+      <Link href="/" className="head relative flex min-h-12 items-center text-2xl">Logged<Wait /></Link>
+      <nav className="-mr-3 ml-auto flex items-center lg:gap-2" aria-label="Main">
         {!bare && (
           <>
-            {search && <form action="/search" role="search" className="hidden lg:block">
-              <input type="search" name="q" className="field !min-h-12 !w-72 !py-2" placeholder="Search projects and parts" aria-label="Search projects and parts" />
+            {search && <form action="/search" role="search" className="relative mr-2 hidden lg:block">
+              <Icon name="search" size={20} className="pointer-events-none absolute left-3.5 top-3.5 text-soft" />
+              <input type="search" name="q" className="field !min-h-12 !w-72 !py-2 !pl-10.5" placeholder="Search projects and parts" aria-label="Search projects and parts" />
             </form>}
-            <Link href="/projects/new" className="act px-2.5">New project</Link>
-            {add && <Link href={add} className="btn btn-main !hidden !min-h-12 lg:!inline-flex">Add to log</Link>}
-            <Link href="/search" className="icon lg:!hidden" aria-label="Search"><Icon name="search" /></Link>
+            <Link href="/projects/new" className="act relative px-2.5">New project<Wait /></Link>
+            <Link href={add} className="btn btn-main relative !hidden !min-h-12 overflow-hidden lg:!inline-flex">Add to log<Wait /></Link>
           </>
         )}
-        <Link href="/account" className="icon" aria-label="Your account"><Icon name="person" /></Link>
+        <span className="hidden lg:block"><ThemeButton /></span>
+        <Link href="/account" className="icon relative" aria-label="Your account"><Icon name="person" /><Wait /></Link>
       </nav>
     </header>
   );
@@ -25,13 +29,24 @@ export function Header({ bare = false, wide = false, search = true, add = "/add"
 
 export function BackBar({ href = "/", label = "Projects", children }: { href?: string; label?: string; children?: React.ReactNode }) {
   return (
-    <div className="page flex h-17 items-center justify-between gap-4">
-      <Link href={href} className="act -ml-2 gap-1 pr-3 !text-ink"><Icon name="back" />{label}</Link>
+    <div className="page flex h-16 items-center justify-between gap-4">
+      <Link href={href} className="act relative -ml-2 gap-1 pr-3 !text-ink"><Icon name="back" />{label}<Wait /></Link>
       <div className="flex items-center gap-5">{children}</div>
     </div>
   );
 }
 
-export function BottomLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return <div className="bar lg:hidden"><Link href={href} className="btn btn-main btn-big">{children}</Link></div>;
+/** The bottom of the screen on a phone. The way home is always on the left, the main button in the middle. */
+export function Dock({ at, children }: { at?: "projects" | "search"; children: React.ReactNode }) {
+  return (
+    <nav className="bar dock lg:hidden" aria-label="Go to">
+      <Link href="/" className="dock-item relative" aria-current={at === "projects" ? "page" : undefined}><Icon name="home" />Projects<Wait /></Link>
+      {children}
+      <Link href="/search" className="dock-item relative" aria-current={at === "search" ? "page" : undefined}><Icon name="search" />Search<Wait /></Link>
+    </nav>
+  );
+}
+
+export function AddLink({ project }: { project?: string }) {
+  return <Link href={project ? `/add?project=${project}` : "/add"} className="btn btn-main relative overflow-hidden">Add to log<Wait /></Link>;
 }

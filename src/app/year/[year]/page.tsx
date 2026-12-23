@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BackBar } from "@/components/header";
+import { AddLink, Dock, Header } from "@/components/header";
 import { YearPicture } from "@/components/year-picture";
 import { all, span } from "@/lib/data";
 import { shortMonth } from "@/lib/dates";
@@ -42,8 +42,8 @@ export default async function Page({ params }: Props) {
 
   return (
     <>
-      <BackBar />
-      <main className="page pb-16 pt-2">
+      <Header />
+      <main className="page pb-32 pt-4 lg:pb-16">
         <div className="max-w-2xl">
           <h1 className="!text-[5.75rem] !leading-[.9] !tracking-[-.05em]">{year}</h1>
           <p className="mt-4 text-2xl font-medium leading-snug">{sentence}</p>
@@ -64,6 +64,7 @@ export default async function Page({ params }: Props) {
           </div>
         </div>
       </main>
+      <Dock><AddLink /></Dock>
     </>
   );
 }

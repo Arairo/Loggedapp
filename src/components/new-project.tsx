@@ -5,7 +5,7 @@ import type { Status } from "@/lib/types";
 
 const choices: { value: Status; name: string; hint: string; box: string }[] = [
   { value: "idea", name: "Just an idea", hint: "Keep it for later", box: "border-2 border-dashed border-dash" },
-  { value: "building", name: "Building it", hint: "Start the log today", box: "border-2 border-mat bg-linear-to-r from-mat from-50% to-white to-50%" },
+  { value: "building", name: "Building it", hint: "Start the log today", box: "border-2 border-mat bg-linear-to-r from-mat from-50% to-page to-50%" },
   { value: "done", name: "Already finished", hint: "Add its photos and fill in the story", box: "bg-mat" },
 ];
 

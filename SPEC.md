@@ -6,8 +6,11 @@ It is free and starts as one person's own tool. UNITEN students come next.
 
 ## What it does
 
-- Sign in with an emailed code.
-- **Home** is every project, grouped into Building, Paused, Ideas and Done. **Search** looks through names, logs, plans, parts, leftovers and links.
+- Sign in with an emailed link or code. The same page makes a new account, and a short setup page follows once.
+- **Home** is every project, grouped into Building, Paused, Ideas and Done. A phone shows one group at a time. Each project is a small, medium or large block, biggest first, and you choose the size. A plain list is one tap away.
+- **On a laptop**, opening a project moves the library into a list at the side. It can be hidden.
+- **Light or dark** follows the device until you choose.
+- **Search** looks through names, logs, plans, parts, leftovers and links.
 - **A project** has a log, a plan (what it should do, steps, notes), and parts and links. The next step sits at the top of the log and is always one of the plan's steps.
 - **After saving an entry** Logged asks what's next, so you know where you left off. You can skip it.
 - **Leftovers** are one photo and one line for the whole project, not a place for every part.
@@ -32,4 +35,4 @@ Feed, follows, comments, AI writing, supervisor sign-off, team accounts, reports
 
 ## Ideas for later
 
-More character in the look, linking a new version to the old project, a wall-board view, reports for a specific job.
+Signing in with Google, linking a new version to the old project, a wall-board view, reports for a specific job.

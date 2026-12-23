@@ -159,3 +159,16 @@ test("deleting your account removes only you", async () => {
   expect((await db.query("select title from projects")).rows).toEqual([{ title: "Still here" }]);
   expect((await db.query("select id from auth.users")).rows).toEqual([{ id: other }]);
 });
+
+test("a block's size is yours to change, and doesn't count as work", async () => {
+  const id = (await as(other, "insert into projects (title) values ('Sized') returning id"))[0].id;
+  const at = async () => Date.parse((await db.query("select updated_at from projects where id = $1", [id])).rows[0].updated_at);
+  const before = await at();
+  await as(other, "update projects set size = 'L' where id = $1", [id]);
+  expect(await at()).toBe(before);
+  await denied(other, "update projects set size = 'XL' where id = $1", [id]);
+  expect(await as(owner, "update projects set size = 'S' where id = $1 returning id", [id])).toEqual([]);
+  await denied(null, "update projects set size = 'S' where id = $1", [id]);
+  await as(other, "update projects set title = 'Renamed' where id = $1", [id]);
+  expect(await at()).toBeGreaterThan(before);
+});

@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sharedPath, sharedPaths, smallPath } from "@/lib/paths";
 import { must, serverClient } from "@/lib/supabase/server";
-import type { Kind, Media, SharedProject, Status, Step } from "@/lib/types";
+import type { Kind, Media, SharedProject, Size, Status, Step } from "@/lib/types";
 
 export type Result = string | null; // a message when something went wrong
 
@@ -93,6 +93,10 @@ export async function tickStep(project: string, step: string, done: boolean): Pr
 
 export async function saveStatus(project: string, status: Status) {
   return change(project, (db) => db.from("projects").update({ status }).eq("id", project));
+}
+
+export async function saveSize(project: string, size: Size) {
+  return change(project, (db) => db.from("projects").update({ size }).eq("id", project));
 }
 
 export async function useAsCover(project: string, photo: string) {
@@ -240,6 +244,13 @@ export async function saveProfile(form: FormData): Promise<Result> {
   if (error) return `Not saved. ${error.message}`;
   revalidatePath("/", "layout");
   return null;
+}
+
+// Skipping saves an empty profile, so the setup page is only ever shown once.
+export async function finishSetup(_: Result, form: FormData): Promise<Result> {
+  const problem = await saveProfile(form);
+  if (problem) return problem;
+  redirect("/");
 }
 
 export async function signOut() {

@@ -119,22 +119,22 @@ export function AddForm({ start, projects, fixing, sketch }: { start: string; pr
           <span className="min-w-0 flex-1 truncate text-xl font-bold">{project.title}</span>
           {!fixing && !sketch && projects.length > 1 && <button type="button" className="act" disabled={sent.current.size > 0} onClick={() => setChoosing(true)}>Change<span className="sr-only"> project</span></button>}
         </div>
-        {fixing && <p className="mb-4 rounded-photo bg-[#fbeee8] px-4 py-3 leading-snug"><b className="text-fault">Went wrong:</b> {fixing.body || "a problem with no note"}</p>}
+        {fixing && <p className="mb-4 rounded-photo bg-fault-wash px-4 py-3 leading-snug"><b className="text-fault">Went wrong:</b> {fixing.body || "a problem with no note"}</p>}
 
         {photos.length ? (
           <ul className="grid grid-cols-3 gap-1.5">
             {photos.map((p) => (
               <li key={p.id} className="relative">
                 <img src={p.preview} alt={p.day ? `Photo from ${showLong(p.day)}` : "Photo with no date"} className="photo !aspect-square" />
-                <button type="button" className="absolute right-0 top-0 flex size-12 items-start justify-end p-1.5" aria-label="Remove photo" disabled={state !== ""} onClick={() => setPhotos(photos.filter((x) => x !== p))}><span className="rounded-full bg-ink p-1 text-white"><Icon name="close" size={16} width={3} /></span></button>
+                <button type="button" className="absolute right-0 top-0 flex size-12 items-start justify-end p-1.5" aria-label="Remove photo" disabled={state !== ""} onClick={() => setPhotos(photos.filter((x) => x !== p))}><span className="rounded-full bg-ink p-1 text-page"><Icon name="close" size={16} width={3} /></span></button>
               </li>
             ))}
             {photos.length < LIMIT && <li>{picker(<>Add<br />more</>, false, "planned flex aspect-square items-center justify-center text-center text-base font-semibold leading-tight text-mat")}</li>}
           </ul>
         ) : (
           <div className="grid grid-cols-2 gap-3 font-bold text-mat-deep">
-            {picker(<><Icon name="camera" size={34} />Take a photo</>, true, "flex h-37 flex-col items-center justify-center gap-2.5 rounded-button bg-mat-wash active:bg-[#d3e6dd]")}
-            {picker(<><Icon name="pictures" size={34} />Choose photos</>, false, "flex h-37 flex-col items-center justify-center gap-2.5 rounded-button bg-mat-wash active:bg-[#d3e6dd]")}
+            {picker(<><Icon name="camera" size={34} />Take a photo</>, true, "flex h-37 flex-col items-center justify-center gap-2.5 rounded-button bg-mat-wash active:opacity-70")}
+            {picker(<><Icon name="pictures" size={34} />Choose photos</>, false, "flex h-37 flex-col items-center justify-center gap-2.5 rounded-button bg-mat-wash active:opacity-70")}
           </div>
         )}
         {state === "reading" && <p role="status" className="small mt-2">Getting your photos ready</p>}
@@ -142,7 +142,7 @@ export function AddForm({ start, projects, fixing, sketch }: { start: string; pr
         <label className="mt-6 block font-bold">{fixing ? "What did you do?" : problem ? "What went wrong?" : "What happened?"}
           <textarea className="field mt-2 font-normal" rows={4} maxLength={5000} placeholder="A few words is plenty" value={body} onChange={(e) => write(e.target.value)} />
         </label>
-        {!sketch && <div className="mt-4 flex flex-wrap gap-2.5">{!fixing && chip(problem, "Something went wrong", setProblem, "!border-fault !bg-fault text-white")}{chip(onlyMe, "Only me", setOnlyMe, "!border-mat !bg-mat text-white")}</div>}
+        {!sketch && <div className="mt-4 flex flex-wrap gap-2.5">{!fixing && chip(problem, "Something went wrong", setProblem, "!border-fault !bg-fault !text-on")}{chip(onlyMe, "Only me", setOnlyMe, "!border-mat !bg-mat !text-on")}</div>}
 
         {canSplit && (
           <label className="mt-5 flex items-start justify-between gap-4 border-t border-line pt-4 leading-snug">

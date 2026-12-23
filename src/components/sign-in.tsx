@@ -2,6 +2,14 @@
 import { useState } from "react";
 import { browserClient } from "@/lib/supabase/browser";
 
+// Our own words for what can go wrong, never the raw message.
+function why({ code, status }: { code?: string; status?: number }) {
+  if (code === "otp_disabled" || code === "signup_disabled") return "There's no account for that email, and new accounts aren't open yet. Check the spelling, or come back soon.";
+  if (code === "over_email_send_rate_limit" || status === 429) return "Too many emails were asked for. Wait a few minutes, then try again.";
+  if (code === "email_address_invalid" || code === "validation_failed") return "That email address doesn't look right. Check the spelling.";
+  return "The email wasn't sent. Check your connection and try again.";
+}
+
 export function SignIn({ problem }: { problem: string }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
@@ -14,7 +22,7 @@ export function SignIn({ problem }: { problem: string }) {
     setError("");
     const { error } = await browserClient().auth.signInWithOtp({ email, options: { emailRedirectTo: `${location.origin}/auth/confirm` } });
     setBusy(false);
-    if (error) setError(`The email wasn't sent. ${error.message}`);
+    if (error) setError(why(error));
     else setSent(true);
   }
 
@@ -30,7 +38,7 @@ export function SignIn({ problem }: { problem: string }) {
   }
 
   return (
-    <div className="mt-9">
+    <div className="mt-5">
       {sent ? (
         <form onSubmit={check} className="grid gap-3.5">
           <h2>Check your email</h2>
@@ -46,8 +54,8 @@ export function SignIn({ problem }: { problem: string }) {
           <label className="font-semibold">Your email
             <input type="email" className="field mt-2 font-normal" autoComplete="email" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value.trim())} />
           </label>
-          <button className="btn btn-main btn-big" disabled={busy}>{busy ? "Sending" : "Sign in with email"}</button>
-          <p className="small">Free, and there is no password to remember. We email you instead. Your projects stay private until you share one.</p>
+          <button className="btn btn-main btn-big" disabled={busy}>{busy ? "Sending" : "Continue with email"}</button>
+          <p className="small">There&rsquo;s no password to make or forget. We email you a way in each time. Your projects stay private until you share one.</p>
         </form>
       )}
       {error && <p role="alert" className="mt-4 font-semibold text-fault">{error}</p>}

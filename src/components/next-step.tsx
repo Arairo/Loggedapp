@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { finishNext, setNext, undoEntries, type Result } from "@/app/projects/actions";
-import { Tick } from "./icons";
+import { Icon, Tick } from "./icons";
 import { Sheet } from "./sheet";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -86,6 +86,7 @@ export function SavedSheet({ project, entries, next, waiting, ask }: { project: 
         </div>
       )}
       {!ask && <button className="btn btn-main btn-big mt-3" onClick={close}>Done</button>}
+      <button className="btn mt-2.5 w-full gap-2.5" disabled={busy} onClick={() => ticked ? start(async () => { const e = await finishNext(project, next); setError(e); if (!e) router.push("/"); }) : router.push("/")}><Icon name="home" size={20} />See all projects</button>
       <div className="mt-1 flex justify-between">
         <button className="act" disabled={busy} onClick={() => run(() => undoEntries(project, entries))}>{busy ? "Undoing" : "Undo this entry"}</button>
         {ask && (!next || ticked) && <button className="act" disabled={busy} onClick={() => ticked ? run(() => finishNext(project, next)) : close()}>Skip</button>}

@@ -23,4 +23,4 @@ export async function proxy(request: NextRequest) {
 }
 
 // Shared pages (/p/...) are left out on purpose: they never use cookies.
-export const config = { matcher: ["/", "/add", "/search", "/projects/:path*", "/year/:path*", "/account/:path*"] };
+export const config = { matcher: ["/", "/welcome", "/add", "/search", "/projects/:path*", "/year/:path*", "/account/:path*"] };

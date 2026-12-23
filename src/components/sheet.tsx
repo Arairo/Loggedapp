@@ -18,7 +18,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) onClose();
       }}>
       <div className="flex min-h-12 items-center justify-between gap-3">
-        <h2 className="text-[1.625rem] font-extrabold tracking-tight">{title}</h2>
+        <h2 className="text-[1.5rem]">{title}</h2>
         <button type="button" className="icon -mr-3" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
       </div>
       {children}

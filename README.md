@@ -22,7 +22,7 @@ Dashboard names change now and then, so look for the closest match.
 ### 1. Supabase (database and photos)
 
 1. Make a new project at [supabase.com](https://supabase.com), region Singapore. Keep the database password somewhere safe.
-2. Open **SQL Editor**. Paste in all of `supabase/migrations/0001_start.sql` and run it. Then do the same with `0002_new_design.sql`. Run each file once, in that order.
+2. Open **SQL Editor**. Paste in all of `supabase/migrations/0001_start.sql` and run it. Then do the same with `0002_new_design.sql` and `0003_sizes.sql`. Run each file once, in that order.
 3. Find your **Project URL** and **publishable key** in the project's API settings. You need both in the next part. Leave the secret key alone.
 
 ### 2. Vercel (the website)

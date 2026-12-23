@@ -1,4 +1,5 @@
 export type Status = "idea" | "building" | "paused" | "done";
+export type Size = "S" | "M" | "L";
 export type Kind = "update" | "problem" | "fix";
 
 export type Project = {
@@ -7,6 +8,8 @@ export type Project = {
   cover_media_id: string | null; slug: string | null;
   shared: SharedProject | null; shared_at: string | null; created_at: string; updated_at: string;
 };
+/** What the home page and the side list need to know about a project. */
+export type Tile = Pick<Project, "id" | "title" | "summary" | "status" | "next_step"> & { size: Size | null; photo: string | null; last: string };
 export type Entry = {
   id: string; project_id: string; kind: Kind; body: string; happened_on: string;
   solves_id: string | null; is_private: boolean; created_at: string;

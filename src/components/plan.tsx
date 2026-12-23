@@ -40,7 +40,7 @@ export function Steps({ project, steps, next }: { project: string; steps: Step[]
     start(async () => { setError(await tickStep(project, s.id, done)); setFlip(({ [s.id]: _, ...rest }) => rest); });
   };
   return (
-    <section className="lg:row-span-2">
+    <section className="xl:row-span-2">
       <div className="flex min-h-12 items-center justify-between"><h2>Steps</h2>{steps.length > 0 && <span className="small">{steps.filter(isDone).length} of {steps.length} built</span>}</div>
       <ul className="rows">
         {steps.map((s) => {

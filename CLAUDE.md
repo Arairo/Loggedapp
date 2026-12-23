@@ -22,7 +22,10 @@ Read SPEC.md first. The rules in "Rules that must not break" win over any reques
 
 ## Style
 - Plain words, sentence case. A button keeps the same name everywhere.
-- White page, one accent (cutting-mat green), one font (Atkinson Hyperlegible Next). Dashed outline means planned, solid means built. Always put a word beside it.
-- No cards or shadows. Photos and text sit straight on the page. Two corner sizes: 3px for photos, 10px for buttons.
-- One main button per screen, at the bottom on a phone. Things you tap are at least 48px tall.
-- Forms open in a `Sheet`, never sit open on a page. Animations are 150 to 450 ms and explain a change.
+- Light and dark. Every colour is a token in `globals.css` holding both, so never write a fixed colour in a component. One accent (cutting-mat green).
+- Two fonts: Archivo, set wide, for the logo, headings and project names (`.head`, h1 to h3). Atkinson Hyperlegible Next for everything else.
+- A group's name (Building, Done) is never smaller than the project names in it.
+- Dashed outline means planned, solid means built. Always put a word beside it.
+- No cards. Only things that float, such as a `Sheet`, have a shadow. Photos and text sit straight on the page. Two corner sizes: 3px for photos, 10px for buttons.
+- One main button per screen, at the bottom on a phone, inside a `Dock` with the way home on its left. Things you tap are at least 48px tall.
+- Forms open in a `Sheet`, never sit open on a page. Animations are 150 to 450 ms and explain a change. The one big movement is a project's photo growing from its block into its page (`photo-move`). A `loading.tsx` would break it, so links show `<Wait />` instead.
