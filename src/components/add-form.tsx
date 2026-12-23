@@ -115,7 +115,7 @@ export function AddForm({ start, projects, fixing, sketch }: { start: string; pr
       </header>
       <main className="px-5 pb-40">
         <div className="flex items-center gap-3.5 pb-4">
-          {project.path ? <img src={photoUrl(smallPath(project.path))} alt="" className="photo !w-16 flex-none" /> : <span className="planned h-12 w-16 flex-none" aria-hidden="true" />}
+          {project.path ? <img src={photoUrl(smallPath(project.path))} alt="" className="photo thumb !w-16 flex-none" /> : <span className="planned thumb h-12 w-16 flex-none" aria-hidden="true" />}
           <span className="min-w-0 flex-1 truncate text-xl font-bold">{project.title}</span>
           {!fixing && !sketch && projects.length > 1 && <button type="button" className="act" disabled={sent.current.size > 0} onClick={() => setChoosing(true)}>Change<span className="sr-only"> project</span></button>}
         </div>
@@ -168,7 +168,7 @@ export function AddForm({ start, projects, fixing, sketch }: { start: string; pr
           <div className="rows mt-2">
             {projects.map((p) => (
               <button key={p.id} type="button" className="flex w-full items-center gap-3.5 py-3" onClick={() => { setProject(p); setChoosing(false); }}>
-                {p.path ? <img src={photoUrl(smallPath(p.path))} alt="" loading="lazy" className="photo !w-16 flex-none" /> : <span className="planned h-12 w-16 flex-none" aria-hidden="true" />}
+                {p.path ? <img src={photoUrl(smallPath(p.path))} alt="" loading="lazy" className="photo thumb !w-16 flex-none" /> : <span className="planned thumb h-12 w-16 flex-none" aria-hidden="true" />}
                 <span className="min-w-0 flex-1 leading-tight"><span className="block break-words font-bold">{p.title}</span><span className="small">{statusWord[p.status]}</span></span>
                 {p.id === project.id && <Icon name="check" width={3} className="text-mat" />}
               </button>

@@ -80,7 +80,7 @@ function Blocks({ group, sizing, setSize }: { group: Group; sizing: boolean; set
             <div role="group" aria-label={`Size of ${t.title}`} className="absolute left-2 top-2 flex rounded-button bg-raise p-1 shadow-[0_2px_10px_rgb(0_0_0/.25)]">
               {([["S", "Small"], ["M", "Medium"], ["L", "Large"]] as const).map(([size, name]) => (
                 <button key={size} type="button" aria-label={name} aria-pressed={t.size === size} onClick={() => setSize(t.id, size)}
-                  className="size-12 rounded-[7px] text-center font-bold aria-pressed:bg-mat aria-pressed:text-on max-lg:w-11">{size}</button>
+                  className="size-12 rounded-[9px] text-center font-bold aria-pressed:bg-mat aria-pressed:text-on max-lg:w-11">{size}</button>
               ))}
             </div>
           )}
@@ -103,7 +103,7 @@ function Photo({ tile: t }: { tile: Sized }) {
 function Words({ tile: t }: { tile: Sized }) {
   const when = t.status === "done" ? showMonth(t.last) : t.status === "paused" ? <>Since {showMonth(t.last)}</> : <Ago day={t.last} />;
   return (
-    <span className={`block min-w-0 ${t.size === "M" ? "" : "pt-2.5"}`}>
+    <span className={"words block min-w-0"}>
       <span className={`name head break-words ${t.size === "L" ? "block text-[1.125rem] lg:text-[1.5rem]" : t.size === "M" ? "block text-[1.125rem] lg:text-[1.25rem]" : "line-clamp-2 text-[1.0625rem]"}`}>{t.title}</span>
       {t.size !== "S" && t.next_step && t.status !== "done" && <span className="mt-1 line-clamp-3 leading-snug"><span className="font-semibold text-mat">Next</span> {t.next_step}</span>}
       <span className="small mt-0.5 block">{when}</span>
@@ -114,7 +114,7 @@ function Words({ tile: t }: { tile: Sized }) {
 function Idea({ tile: t }: { tile: Tile }) {
   return (
     <li>
-      <Link href={`/projects/${t.id}`} className="planned relative block h-full min-h-32 p-4 hover:border-ink active:opacity-70">
+      <Link href={`/projects/${t.id}`} className="planned relative block h-full min-h-32 overflow-clip !rounded-box p-4 hover:border-ink active:opacity-70">
         <span className="head block break-words text-[1.1875rem]">{t.title}</span><span className="small mt-1.5 line-clamp-3">{t.summary}</span><Wait />
       </Link>
     </li>
@@ -123,9 +123,9 @@ function Idea({ tile: t }: { tile: Tile }) {
 
 function Row({ tile: t }: { tile: Tile }) {
   return (
-    <li>
-      <Link href={`/projects/${t.id}`} className="relative flex items-center gap-4 py-2.5 leading-snug hover:bg-mat-wash active:opacity-75">
-        {t.photo ? <img src={photoUrl(smallPath(t.photo))} alt="" loading="lazy" className="photo !w-18 flex-none" /> : <span className="planned h-13.5 w-18 flex-none" aria-hidden="true" />}
+    <li className="!px-0">
+      <Link href={`/projects/${t.id}`} className="relative flex items-center gap-4 px-3 py-3 leading-snug hover:bg-mat-wash active:opacity-75">
+        {t.photo ? <img src={photoUrl(smallPath(t.photo))} alt="" loading="lazy" className="photo thumb !w-18 flex-none" /> : <span className="planned thumb h-13.5 w-18 flex-none" aria-hidden="true" />}
         <span className="min-w-0 flex-1"><span className="block truncate font-bold">{t.title}</span><span className="small block truncate">{t.status === "building" || t.status === "paused" ? (t.next_step ? `Next: ${t.next_step}` : "No next step") : t.summary}</span></span>
         <span className="small flex-none max-sm:hidden"><Ago day={t.last} /></span><Wait />
       </Link>

@@ -34,7 +34,7 @@ export function ThemeChoice() {
       <legend className="sr-only">Light or dark</legend>
       {choices.map(([value, name, look]) => (
         <label key={value} className="grid gap-2 rounded-button border-[1.5px] border-edge p-2 text-center text-base font-semibold leading-tight has-checked:border-mat has-checked:bg-mat-wash has-checked:ring-1 has-checked:ring-mat has-focus-visible:outline-3 has-focus-visible:outline-mat">
-          <span className={`h-12 rounded-photo border border-edge ${look}`} aria-hidden="true" />
+          <span className={`h-12 rounded-small border border-edge ${look}`} aria-hidden="true" />
           <input type="radio" name="theme" className="sr-only" checked={theme === value} onChange={() => choose(value)} />{name}
         </label>
       ))}

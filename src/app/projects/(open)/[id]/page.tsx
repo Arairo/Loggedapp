@@ -61,7 +61,7 @@ export default async function Page({ params, searchParams }: Props) {
     <>
       <ProjectBar loaded={loaded} />
       <main className="page grid content-start gap-x-14 pb-32 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] lg:grid-rows-[auto_1fr] lg:pb-16">
-        <div className="lg:col-start-2 lg:pt-1.5"><Cover loaded={loaded} className="max-lg:-mx-5 max-lg:w-screen max-lg:max-w-none max-lg:!rounded-none" /></div>
+        <div className="lg:col-start-2 lg:pt-1.5"><Cover loaded={loaded} /></div>
         <div className="min-w-0 max-lg:mt-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <ProjectHead loaded={loaded} tab="Log" />
           <div className="mt-6">

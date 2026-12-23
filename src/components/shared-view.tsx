@@ -19,12 +19,12 @@ export function SharedView({ page: p, src }: { page: Page; src: (photo: string) 
   const h2 = "mt-11 !text-[1.625rem] print:mt-4 print:!text-base";
   return (
     <main className="mx-auto max-w-3xl pb-16 sm:px-5 sm:pt-8 print:max-w-none print:p-0">
-      {cover && <img src={src(cover.id)} width={cover.width} height={cover.height} alt={`${p.title}, cover photo`} className="photo max-sm:!rounded-none print:!aspect-auto print:max-h-[75mm] print:!bg-transparent print:!object-contain print:!object-left" />}
+      {cover && <img src={src(cover.id)} width={cover.width} height={cover.height} alt={`${p.title}, cover photo`} className="photo max-sm:mx-5 max-sm:mt-5 max-sm:w-[calc(100%-2.5rem)] print:!aspect-auto print:max-h-[75mm] print:!bg-transparent print:!object-contain print:!object-left" />}
       <div className="px-5 pt-6 sm:px-0 print:p-0 print:pt-3">
         <h1 className="break-words text-[3.25rem] sm:text-[4.25rem] print:!text-3xl">{p.title}</h1>
         {p.summary && <p className="mt-3.5 text-[1.3125rem] leading-snug print:mt-1 print:!text-base">{p.summary}</p>}
         {(small.length > 0 || wide.length > 0) && (
-          <dl className="mt-6 grid grid-cols-2 gap-px border-[1.5px] border-ink bg-ink sm:grid-cols-4 print:mt-3 print:grid-cols-4">
+          <dl className="mt-6 grid grid-cols-2 gap-px overflow-clip rounded-photo border border-edge bg-edge sm:grid-cols-4 print:mt-3 print:grid-cols-4">
             {small.map(([name, value], i) => <div key={name} className={`bg-page px-3 py-2.5 leading-tight ${small.length % 2 && i === small.length - 1 ? "col-span-2" : ""} ${small.length === 2 ? "sm:col-span-2 print:col-span-2" : ""}`}><dt className="small">{name}</dt><dd className="break-words text-[1.0625rem] font-semibold">{value}</dd></div>)}
             {wide.map(([name, value]) => <div key={name} className="col-span-full bg-page px-3 py-2.5 leading-snug"><dt className="small">{name}</dt><dd className="whitespace-pre-wrap break-words text-[1.0625rem] font-semibold">{value}</dd></div>)}
           </dl>

@@ -7,10 +7,12 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = box.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    if (!dialog.contains(document.activeElement) || document.activeElement?.ariaLabel === "Close") dialog.focus(); // no ring on Close until you use the keyboard
   }, []);
   return (
-    <dialog ref={box} className="sheet" aria-label={title}
+    <dialog ref={box} tabIndex={-1} className="sheet outline-none" aria-label={title}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => {
         if (e.target !== box.current) return;

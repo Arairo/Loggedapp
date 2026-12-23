@@ -36,7 +36,7 @@ export function SidePane({ tiles, startOpen, children }: { tiles: Tile[]; startO
                   {g.tiles.map((t) => (
                     <li key={t.id}>
                       <Link href={`/projects/${t.id}`} className="side-row relative" aria-current={t.id === id ? "page" : undefined}>
-                        {t.photo ? <img src={photoUrl(smallPath(t.photo))} alt="" loading="lazy" className="photo !w-13 flex-none" /> : <span className="planned h-9.75 w-13 flex-none" aria-hidden="true" />}
+                        {t.photo ? <img src={photoUrl(smallPath(t.photo))} alt="" loading="lazy" className="photo thumb !w-13 flex-none" /> : <span className="planned thumb h-9.75 w-13 flex-none" aria-hidden="true" />}
                         <span className="min-w-0"><span className="block truncate text-base font-semibold">{t.title}</span><span className="block truncate text-[.9375rem] text-soft">{t.status === "building" && t.next_step ? t.next_step : t.status === "idea" ? t.summary || "Not started" : <Ago day={t.last} />}</span></span>
                         <Wait />
                       </Link>

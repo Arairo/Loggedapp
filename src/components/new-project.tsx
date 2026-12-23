@@ -17,10 +17,10 @@ export function NewProject({ title, status }: { title: string; status: Status })
       <input id="title" name="title" className="field mt-5" maxLength={120} required autoFocus defaultValue={title} autoComplete="off" />
       <fieldset className="mt-8">
         <legend className="text-xl font-bold">How far along is it?</legend>
-        <div className="mt-1.5">
+        <div className="rows mt-3">
           {choices.map((c) => (
-            <label key={c.value} className="flex items-center gap-4 border-b border-line py-3.5">
-              <span className={`h-8 w-11 flex-none rounded-photo ${c.box}`} aria-hidden="true" />
+            <label key={c.value} className="flex items-center gap-4 py-3.5">
+              <span className={`h-8 w-11 flex-none rounded-small ${c.box}`} aria-hidden="true" />
               <span className="flex-1 leading-tight"><span className="block font-bold">{c.name}</span><span className="small">{c.hint}</span></span>
               <input type="radio" name="status" value={c.value} defaultChecked={c.value === status} className="size-6 accent-mat" />
             </label>

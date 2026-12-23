@@ -26,6 +26,7 @@ Read SPEC.md first. The rules in "Rules that must not break" win over any reques
 - Two fonts: Archivo, set wide, for the logo, headings and project names (`.head`, h1 to h3). Atkinson Hyperlegible Next for everything else.
 - A group's name (Building, Done) is never smaller than the project names in it.
 - Dashed outline means planned, solid means built. Always put a word beside it.
-- No cards. Only things that float, such as a `Sheet`, have a shadow. Photos and text sit straight on the page. Two corner sizes: 3px for photos, 10px for buttons.
+- Rounded corners, from the tokens in `globals.css`: small 7px, photos and buttons 12px, outlined boxes 16px, sheets 20px.
+- A thin outline goes around things that belong together: a project's block, a list (`.rows`). Headings, notes and the log sit straight on the page. Never an outline inside an outline. Only things that float, such as a `Sheet`, have a shadow.
 - One main button per screen, at the bottom on a phone, inside a `Dock` with the way home on its left. Things you tap are at least 48px tall.
 - Forms open in a `Sheet`, never sit open on a page. Animations are 150 to 450 ms and explain a change. The one big movement is a project's photo growing from its block into its page (`photo-move`). A `loading.tsx` would break it, so links show `<Wait />` instead.
