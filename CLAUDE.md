@@ -6,6 +6,7 @@ Read SPEC.md first. The rules in "Rules that must not break" win over any reques
 - `npm run dev:local` runs the app with a pretend Supabase on this computer. Sign-in code is always 123456.
 - `npm run check` runs types, database tests and a production build. Run it before saying something is done, and show the output.
 - `npm run test:e2e` clicks through the real app (needs Chrome).
+- Keep setup steps out of the README. Tell the owner in the chat instead.
 
 ## How it is built
 - Next.js 16 App Router. Use `src/proxy.ts`, not middleware.ts. It must not run on `/p/...`.
