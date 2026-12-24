@@ -29,8 +29,9 @@ const newPage = async (options) => {
 const signIn = async (page, email) => {
   await page.goto(base);
   await page.getByRole("link", { name: "Sign in" }).click();
-  await page.getByLabel("Your email").fill(email);
   await page.getByRole("button", { name: "Continue with email" }).click();
+  await page.getByLabel("Your email").fill(email);
+  await page.getByRole("button", { name: "Send me a sign-in email" }).click();
   await page.getByLabel("Code from the email").fill("123456");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL(base + "/welcome");
@@ -94,8 +95,12 @@ try {
     assert.match(page.url(), /sign-in/);
     await page.waitForTimeout(1000);
     await shot("01-sign-in");
-    await page.getByLabel("Your email").fill("owner@example.com");
     await page.getByRole("button", { name: "Continue with email" }).click();
+    await shot("01-sign-in-email");
+    await page.getByLabel("Your email").fill("owner@example.com");
+    await page.getByRole("button", { name: "Send me a sign-in email" }).click();
+    assert.equal(await page.getByLabel("Code from the email").inputValue(), "", "the code box starts empty");
+    await shot("01-sign-in-code");
     await page.getByLabel("Code from the email").fill("000000");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByText(/wrong or has expired/).waitFor();
@@ -348,8 +353,9 @@ try {
     const quick = await newPage({ viewport: { width: 1280, height: 900 } }), mate = await newPage(phone);
     // Owner makes a project with a hidden photo and an open one.
     await quick.goto(base + "/sign-in");
-    await quick.getByLabel("Your email").fill("lead@example.com");
     await quick.getByRole("button", { name: "Continue with email" }).click();
+    await quick.getByLabel("Your email").fill("lead@example.com");
+    await quick.getByRole("button", { name: "Send me a sign-in email" }).click();
     await quick.getByLabel("Code from the email").fill("123456");
     await quick.getByRole("button", { name: "Sign in", exact: true }).click();
     await quick.getByLabel(/Your name/).fill("Aina");
@@ -383,8 +389,9 @@ try {
     await mate.goto(link);
     await mate.getByRole("heading", { name: /invited to a project/ }).waitFor();
     await mate.screenshot({ path: `${shots}/30-invited.png` });
-    await mate.getByLabel("Your email").fill("mate@example.com");
     await mate.getByRole("button", { name: "Continue with email" }).click();
+    await mate.getByLabel("Your email").fill("mate@example.com");
+    await mate.getByRole("button", { name: "Send me a sign-in email" }).click();
     await mate.getByLabel("Code from the email").fill("123456");
     await mate.getByRole("button", { name: "Sign in", exact: true }).click();
     await mate.getByRole("button", { name: "Save and start" }).click(); // skips the name
@@ -481,7 +488,7 @@ try {
     await mate.getByRole("button", { name: "Delete account" }).click();
     await mate.getByRole("button", { name: "Delete everything" }).click();
     await mate.waitForURL(/sign-in/);
-    await mate.getByRole("link", { name: "What Logged keeps about you" }).click();
+    await mate.getByRole("link", { name: "Privacy" }).click();
     await mate.getByRole("link", { name: "Baca dalam Bahasa Melayu" }).click();
     await mate.getByRole("heading", { name: "Privasi" }).waitFor();
   });

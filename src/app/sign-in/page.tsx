@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { Drawing } from "@/components/drawing";
+import { Mark } from "@/components/mark";
 import { SignIn } from "@/components/sign-in";
 import { NEXT } from "@/lib/next";
 import { supabaseEnv } from "@/lib/supabase/env";
@@ -26,17 +26,15 @@ async function settings() {
 export default async function Page({ searchParams }: { searchParams: Promise<{ problem?: string }> }) {
   const [{ problem = "" }, { google, closed }, jar] = await Promise.all([searchParams, settings(), cookies()]);
   const invited = jar.get(NEXT)?.value.startsWith("/join/");
+  // Kept nearly empty on purpose. The front page explains what Logged is.
+  const [title, note] = closed ? ["Sign in to Logged", "New accounts aren't open yet. If you have one, come on in."]
+    : invited ? ["You're invited to a project", "Sign in to see it. If you're new, this makes your account."]
+      : ["Sign in to Logged", "New here? This makes your account too."];
   return (
-    <main className="page grid min-h-dvh content-center gap-x-20 py-10 lg:grid-cols-2 lg:items-center">
-      <div className="w-full max-w-md justify-self-center max-lg:max-w-60"><Drawing /></div>
-      <div className="mt-8 w-full max-w-md justify-self-center lg:mt-0">
-        <p className="head text-[2.75rem]">Logged</p>
-        <p className="mt-2 text-[1.25rem] text-soft">Every project you build, kept in one place from first idea to finished.</p>
-        <h1 className="mt-8 text-[1.75rem]">{invited ? "You've been invited to a project" : closed ? "Sign in" : "Sign in or create an account"}</h1>
-        <p className="mt-2">{invited && !closed ? "Sign in to see it. It's free, and this makes your account if you're new." : closed ? "New accounts aren't open yet. If you already have one, come on in." : "New here? This makes your account. Been here before? It signs you in."}</p>
-        <SignIn google={google} problem={problems[problem] ?? ""} />
-        <p className="small mt-4"><Link href="/privacy" className="link">What Logged keeps about you</Link></p>
-      </div>
+    <main className="mx-auto grid min-h-dvh w-full max-w-[26rem] content-center px-5 py-10">
+      <Link href="/" aria-label="Logged, front page" className="justify-self-start"><Mark className="size-12" /></Link>
+      <SignIn google={google} problem={problems[problem] ?? ""} title={title} note={note} />
+      <Link href="/privacy" className="act mt-5 justify-self-start !text-soft">Privacy</Link>
     </main>
   );
 }
