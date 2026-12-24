@@ -3,7 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AddLink, Dock, Header } from "@/components/header";
 import { Library } from "@/components/library";
-import { getLibrary } from "@/lib/data";
+import { FirstSteps } from "@/components/first-steps";
+import { getFirstSteps, getLibrary } from "@/lib/data";
 import { dayOf } from "@/lib/dates";
 import { must, serverClient } from "@/lib/supabase/server";
 
@@ -12,11 +13,13 @@ export default async function Home() {
   // Nobody has a profile until they finish or skip the setup page.
   if (!must(await db.from("profiles").select("id")).length) redirect("/welcome");
   if (!tiles.length) return <FirstTime />;
+  const first = await getFirstSteps(tiles, jar.get("first-steps")?.value === "hidden");
   return (
     <>
       <Header />
       <main className="page pb-32 lg:pb-16">
         <h1 className="sr-only">Your projects</h1>
+        {first && <FirstSteps {...first} />}
         <Library tiles={tiles} startAsList={jar.get("view")?.value === "list"} year={dayOf(new Date()).slice(0, 4)} />
       </main>
       <Dock at="projects"><AddLink /></Dock>
@@ -39,6 +42,11 @@ function FirstTime() {
           <h2 className="!text-lg">Already finished something?</h2>
           <p className="text-soft">Pick its photos and Logged sorts them into a log by date.</p>
           <Link href="/projects/new?as=done" className="act">Add a finished project</Link>
+        </section>
+        <section className="mt-5 border-t border-line pt-5">
+          <h2 className="!text-lg">New to this?</h2>
+          <p className="text-soft">Logged shows you the first few steps as you go. You can also read how everything works.</p>
+          <Link href="/guide" className="act">How Logged works</Link>
         </section>
       </main>
     </>

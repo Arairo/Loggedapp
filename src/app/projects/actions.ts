@@ -234,13 +234,29 @@ async function deleteFiles(db: SupabaseClient, project: string) {
     (await removeFiles(db, "project-photos", paths.flatMap((p) => [p, smallPath(p)])));
 }
 
-export async function deleteProject(project: string): Promise<Result> {
+/** Deletes one at a time and stops at the first problem, so the message can say exactly what is left. */
+export async function deleteProjects(projects: string[]): Promise<Result> {
   const db = await serverClient();
-  const failed = await deleteFiles(db, project);
-  if (failed) return `Not deleted. ${failed}`;
-  const { error } = await db.from("projects").delete().eq("id", project);
-  if (error) return `Not deleted. ${error.message}`;
+  // Only your own. Checked before any photo is touched, because a teammate may remove their own photos.
+  const own = must(await db.from("projects").select("id,title").eq("owner_id", await getMe()).in("id", projects)) as { id: string; title: string }[];
+  if (!projects.length || own.length !== new Set(projects).size) return "Not deleted. Only a project's owner can delete it. Reload the page and try again.";
+  let gone = 0;
+  for (const { id, title } of own) {
+    const failed = await deleteFiles(db, id);
+    const { data, error } = failed ? { data: null, error: { message: failed } } : await db.from("projects").delete().eq("id", id).select("id");
+    if (error || !data?.length) {
+      if (gone) revalidatePath("/", "layout");
+      return `${title} wasn't deleted. ${error?.message ?? "Try again."}${gone ? ` ${gone} of ${own.length} are gone.` : ""}`;
+    }
+    gone++;
+  }
   revalidatePath("/", "layout");
+  return null;
+}
+
+export async function deleteProject(project: string): Promise<Result> {
+  const problem = await deleteProjects([project]);
+  if (problem) return problem;
   redirect("/");
 }
 

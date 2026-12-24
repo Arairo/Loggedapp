@@ -52,6 +52,18 @@ export function span(project: Pick<Project, "id" | "created_at">, entries: Pick<
   return { created, first: days[0] && days[0] < created ? days[0] : created, last: days.at(-1) ?? created };
 }
 
+/** Which of the first steps you've done, from your own projects. Null once you've hidden them or clearly know your way round. */
+export async function getFirstSteps(tiles: Tile[], hidden: boolean) {
+  const own = tiles.filter((t) => t.mine).map((t) => t.id);
+  if (hidden || own.length > 3) return null;
+  const db = await serverClient();
+  const any = async (table: "steps" | "parts" | "links") => own.length > 0 && must(await db.from(table).select("id").in("project_id", own).limit(1)).length > 0;
+  const [logged, steps, parts, links] = await Promise.all([
+    db.from("entries").select("id").eq("author_id", await getMe()).limit(1).then((r) => must(r).length > 0), any("steps"), any("parts"), any("links"),
+  ]);
+  return { project: own[0] ?? null, done: [own.length > 0, logged, steps || tiles.some((t) => t.mine && t.next_step !== ""), parts || links] };
+}
+
 /** Every project, newest work first, for the home page and the side list. */
 export const getLibrary = cache(async (): Promise<Tile[]> => {
   const db = await serverClient();
@@ -70,7 +82,7 @@ export const getLibrary = cache(async (): Promise<Tile[]> => {
   return projects.map((p) => ({
     id: p.id, title: p.title, summary: p.summary, status: p.status, next_step: p.next_step,
     size: (p.owner_id === me ? p.size : sizes.find((s) => s.project_id === p.id)?.size) ?? null,
-    photo: path.get(p.cover_media_id ?? "") ?? null, last: span(p, entries).last,
+    photo: path.get(p.cover_media_id ?? "") ?? null, last: span(p, entries).last, mine: p.owner_id === me,
     with: (people ?? []).filter((x) => x.project_id === p.id && x.user_id !== me && x.role !== "left").map((x) => x.name || "A teammate"),
     news: entries.filter((e) => e.project_id === p.id && e.author_id !== me).map((e) => e.created_at).sort().slice(-20),
   }));

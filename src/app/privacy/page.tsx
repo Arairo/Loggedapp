@@ -12,7 +12,7 @@ const text: Record<"en" | "ms", { title: string; when: string; other: string; it
   en: {
     title: "Privacy", when: "Last changed", other: "Baca dalam Bahasa Melayu", back: "Back to Logged",
     items: [
-      ["Who runs Logged?", "One student in Malaysia. Logged is free and isn't a company."],
+      ["Who runs Logged?", "Ammar Rasyid Bin Remy Azrai, an engineering student in Malaysia trying to make it easier for people to keep track of what they build. Logged is free and isn't a company."],
       ["Who can see my projects?", "Only you, until you invite someone or share it. Teammates you invite can see that one project. If you share a project, anyone with the link can see the shared copy, with your name and course if you added them. Stop sharing and the link stops working. Copies other people already saved can't be taken back."],
       ["What do my teammates see?", "Everything in that project, with your name and the date on what you added. They don't see your email or your other projects. An entry marked Only me stays hidden from them. The owner of the project can share it with a public link, which shows the team's names."],
       ["Can the person who runs Logged read my projects?", "Yes, technically, because they look after the database. They won't, unless you ask for help, something is broken, or the law requires it."],
@@ -32,7 +32,7 @@ const text: Record<"en" | "ms", { title: string; when: string; other: string; it
   ms: {
     title: "Privasi", when: "Kali terakhir diubah", other: "Read in English", back: "Kembali ke Logged",
     items: [
-      ["Siapa yang mengendalikan Logged?", "Seorang pelajar di Malaysia. Logged percuma dan bukan sebuah syarikat."],
+      ["Siapa yang mengendalikan Logged?", "Ammar Rasyid Bin Remy Azrai, seorang pelajar kejuruteraan di Malaysia yang mahu memudahkan orang ramai menyimpan rekod projek yang mereka bina. Logged percuma dan bukan sebuah syarikat."],
       ["Siapa boleh melihat projek saya?", "Hanya anda, sehingga anda menjemput seseorang atau berkongsi projek itu. Rakan sepasukan yang anda jemput boleh melihat projek itu sahaja. Jika anda berkongsi sesuatu projek, sesiapa yang ada pautannya boleh melihat salinan yang dikongsi, dengan nama dan kursus anda jika anda mengisinya. Apabila anda berhenti berkongsi, pautan itu tidak lagi berfungsi. Salinan yang sudah disimpan oleh orang lain tidak dapat ditarik balik."],
       ["Apa yang rakan sepasukan saya nampak?", "Semua yang ada dalam projek itu, dengan nama anda dan tarikh pada apa yang anda tambah. Mereka tidak nampak e-mel atau projek anda yang lain. Catatan bertanda Only me kekal tersembunyi daripada mereka. Pemilik projek boleh berkongsi projek itu melalui pautan awam yang memaparkan nama ahli pasukan."],
       ["Bolehkah orang yang mengendalikan Logged membaca projek saya?", "Dari segi teknikal, ya, kerana dia menjaga pangkalan data. Dia tidak akan membacanya melainkan anda meminta bantuan, ada kerosakan, atau undang-undang memerlukannya."],

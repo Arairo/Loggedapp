@@ -37,6 +37,15 @@ const signIn = async (page, email) => {
   await page.getByRole("button", { name: "Save and start" }).click();
   await page.waitForURL(base + "/");
 };
+/** Types the sentence the sheet asks for, after checking a wrong one does nothing. */
+const confirmDelete = async (page, button) => {
+  const sheet = page.getByRole("dialog"), press = sheet.getByRole("button", { name: button });
+  const words = await sheet.locator("label b").innerText(), box = sheet.getByRole("textbox");
+  await box.fill("yes");
+  assert.ok(await press.isDisabled(), "a wrong sentence doesn't delete");
+  await box.fill(` ${words.toUpperCase()}. `); // capitals, spaces and a full stop don't matter
+  await press.click();
+};
 const phone = { viewport: { width: 393, height: 851 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 
 try {
@@ -77,6 +86,10 @@ try {
   });
 
   await step("a wrong code is refused, the right one signs in", async () => {
+    await go("/guide");
+    await page.getByText("Know where you left off").click();
+    await page.getByText(/Logged asks what.s next/).waitFor();
+    await shot("23-guide");
     await go("/projects/new");
     assert.match(page.url(), /sign-in/);
     await page.waitForTimeout(1000);
@@ -111,6 +124,13 @@ try {
     await page.getByLabel("What will you do first?").fill("Print the base");
     await page.getByRole("button", { name: "Save next step" }).click();
     await page.getByRole("button", { name: "Done: Print the base" }).waitFor();
+    // The first steps tick themselves off. Two are done, and the one still missing comes next.
+    await go("/");
+    const first = page.getByRole("region", { name: "First steps" });
+    await first.getByText("2 of 4").waitFor();
+    await shot("24-first-steps");
+    assert.match(await first.getByRole("link", { name: "Add to log" }).getAttribute("href"), new RegExp(project));
+    await go(`/projects/${project}`);
   });
 
   await step("photos from two days become two entries, even after an upload fails", async () => {
@@ -431,6 +451,17 @@ try {
     await quick.getByRole("button", { name: "Make owner" }).click();
     await quick.getByRole("button", { name: "Make owner" }).click();
     await quick.getByRole("button", { name: "Leave this project" }).waitFor();
+    // Now a member: Select offers their own project, and says why the team's can't go.
+    await quick.goto(`${base}/projects/new`);
+    await quick.getByLabel("What are you building?").fill("Side thing");
+    await quick.getByRole("button", { name: "Create project" }).click();
+    await quick.waitForURL(/projects\/[0-9a-f-]{36}/);
+    await quick.goto(base);
+    await quick.getByRole("button", { name: "Select", exact: true }).first().click();
+    await quick.getByRole("button", { name: "Select Side thing" }).waitFor();
+    await quick.getByText("Only its owner can delete this").waitFor();
+    await quick.waitForTimeout(400);
+    await quick.screenshot({ path: `${shots}/35-select-team.png` });
     await quick.goto(`${base}/account`);
     await quick.getByRole("button", { name: "Delete account" }).click();
     await quick.getByRole("radio", { name: /Leave it with the team/ }).waitFor();
@@ -444,7 +475,7 @@ try {
     await mate.getByText("This invite doesn\u2019t work").waitFor(); // handing over stops old links
     await mate.goto(`${at}/edit`);
     await mate.getByRole("button", { name: "Delete project" }).click();
-    await mate.getByRole("button", { name: "Delete project" }).click();
+    await confirmDelete(mate, "Delete project");
     await mate.waitForURL(base + "/");
     await mate.goto(`${base}/account`);
     await mate.getByRole("button", { name: "Delete account" }).click();
@@ -555,6 +586,36 @@ try {
     await (await picture).saveAs(`${shots}/year.png`);
   });
 
+  await step("select several projects and delete them", async () => {
+    await go("/");
+    assert.equal(await page.getByRole("region", { name: "First steps" }).count(), 0, "gone once you know your way round");
+    for (const name of ["Old rig one", "Old rig two"]) await newProject(name, "Just an idea").then(() => page.getByRole("button", { name: "Start building" }).waitFor());
+    const before = (await local.db.query("select count(*)::int n from public.projects")).rows[0].n;
+    await go("/?show=idea");
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    const bar = page.getByRole("group", { name: "Selected projects" });
+    assert.ok(await bar.getByRole("button", { name: "Delete" }).isDisabled());
+    await page.getByRole("button", { name: "Select Old rig one" }).click();
+    await page.getByRole("button", { name: "Select Wall clock" }).click();
+    await page.getByRole("button", { name: "Select Old rig two" }).click();
+    await page.getByRole("button", { name: "Select Wall clock" }).click(); // changed my mind
+    await bar.getByText("2 selected").waitFor();
+    await shot("25-select", false);
+    await bar.getByRole("button", { name: "Delete" }).click();
+    await page.getByText("I want to delete 2 projects").waitFor();
+    await shot("26-delete", false);
+    await confirmDelete(page, "Delete 2 projects");
+    await page.getByText("2 projects are deleted.").waitFor();
+    assert.equal(await page.getByRole("link", { name: /Old rig/ }).count(), 0);
+    assert.equal((await local.db.query("select count(*)::int n from public.projects")).rows[0].n, before - 2);
+    await page.getByRole("button", { name: "Show as a list" }).click();
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    await page.getByRole("button", { name: "Select Wall clock" }).click();
+    await shot("27-select-list", false);
+    await bar.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Show as blocks" }).click();
+  });
+
   await step("download everything, photos included", async () => {
     await go("/account");
     const zip = page.waitForEvent("download");
@@ -578,7 +639,8 @@ try {
     assert.equal((await fetch(photo)).status, 404);
     await go(`/projects/${project}/edit`);
     await page.getByRole("button", { name: "Delete project" }).click();
-    await page.getByRole("button", { name: "Delete project" }).click();
+    await page.getByText("I want to delete RC desk arm", { exact: true }).waitFor();
+    await confirmDelete(page, "Delete project");
     await page.waitForURL(base + "/");
     assert.equal((await local.db.query("select count(*)::int n from storage.objects where name like $1", [project + "%"])).rows[0].n, 0, "no photos left behind");
   });

@@ -15,10 +15,12 @@ It is free and starts as one person's own tool. UNITEN students come next.
 - **A project** has a log, a plan (what it should do, steps, notes), and parts and links. The next step sits at the top of the log and is always one of the plan's steps.
 - **After saving an entry** Logged asks what's next, so you know where you left off. You can skip it.
 - **Teams** are people invited to one project with a link that lasts 7 days. Everyone can add entries and change the plan, steps, parts and links. Names show beside entries once there is more than one person. A step can say who is doing it. There are two roles, owner and member. Only the owner invites, removes, renames, shares publicly, hands over and deletes.
+- **First steps** teach a new person by having them do four real things in their own project, one at a time. They tick themselves off and can be hidden. **How Logged works** explains everything else and is always there.
+- **Deleting projects** is done from Select on the home page, or from Edit. You type a sentence first. Only the owner can.
 - **Leftovers** are one photo and one line for the whole project, not a place for every part.
 - **My year** shows what you finished and fixed, and saves as a picture.
 - **Adding to the log** takes photos, an optional note, or both. Photo dates fill in the entry's date. Photos from several days can become one entry per day, which is how a finished project gets imported.
-- **Something went wrong** marks an entry as a problem. **Solved it** adds the fix and links the two.
+- **Something went wrong** marks an entry as a problem. **I fixed it** adds the fix and links the two.
 - **Sharing** makes a separate public copy. Later edits stay private until you update the shared page. Stopping sharing deletes the public photos.
 - **See it as they will** shows the exact shared page before anyone else can. It prints as a short A4 summary.
 - **Your account** downloads everything, photos included, and can delete all of it. What you added to a teammate's project is your choice: leave it without your name, or delete it too.

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { deleteProject } from "../../actions";
-import { ConfirmButton } from "@/components/confirm-button";
+import { DeleteProject } from "@/components/delete-projects";
 import { DetailsForm } from "@/components/details-form";
 import { BackBar } from "@/components/header";
 import { getProject } from "@/lib/data";
@@ -19,7 +18,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <h1 className="text-[2.125rem]">Edit project</h1>
         <DetailsForm project={p} />
         <div className="mt-8 border-t border-line pt-3">
-          <ConfirmButton label="Delete project" question={team.people.length > 1 ? "Delete this project and all its photos for everyone in the team? This can't be undone." : "Delete this project and all its photos? This can't be undone."} action={deleteProject.bind(null, id)} />
+          <DeleteProject project={{ id, title: p.title, team: team.people.some((x) => x.user_id !== team.me && x.role !== "left") }} />
         </div>
       </main>
     </>

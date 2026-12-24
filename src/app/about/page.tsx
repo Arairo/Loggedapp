@@ -34,7 +34,8 @@ export default function Page() {
       <div className="mt-16 grid gap-x-12 gap-y-8 border-t border-line pt-10 sm:grid-cols-2 lg:mt-24 lg:grid-cols-4">
         {does.map(([title, words]) => <section key={title}><h2>{title}</h2><p className="mt-1.5 text-soft">{words}</p></section>)}
       </div>
-      <section className="mt-12 border-t border-line pt-10 lg:mt-16">
+      <Link href="/guide" className="act mt-6">How Logged works</Link>
+      <section className="mt-8 border-t border-line pt-10 lg:mt-10">
         <h2>What Logged asks for</h2>
         <p className="mt-1.5 max-w-2xl text-soft">Your email address, so you can sign in. If you use Google, it also gives Logged your name and profile picture address. They are used only for your account. Logged can&rsquo;t see your Gmail, Drive or Google password.</p>
         <Link href="/privacy" className="act mt-1">Privacy</Link>
