@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { NEXT, nextCookie } from "@/lib/next";
 import { supabaseEnv } from "@/lib/supabase/env";
 
-// Keeps people signed in, and sends signed-out visitors to the sign-in page.
+// Keeps people signed in. Signed-out visitors see the front page at "/", and the sign-in page anywhere else.
 export async function proxy(request: NextRequest) {
   const { url, key } = supabaseEnv();
   let response = NextResponse.next({ request });
@@ -20,9 +20,10 @@ export async function proxy(request: NextRequest) {
   });
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims) {
-    const answer = NextResponse.redirect(new URL("/sign-in", request.url));
     const { pathname, search } = request.nextUrl;
-    if (pathname !== "/") answer.cookies.set(NEXT, pathname + search, nextCookie);
+    if (pathname === "/") return NextResponse.rewrite(new URL("/about", request.url));
+    const answer = NextResponse.redirect(new URL("/sign-in", request.url));
+    answer.cookies.set(NEXT, pathname + search, nextCookie);
     return answer;
   }
   return response;

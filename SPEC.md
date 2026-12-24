@@ -6,6 +6,7 @@ It is free and starts as one person's own tool. UNITEN students come next.
 
 ## What it does
 
+- **The front page** says what Logged is and what it asks for. Signed-out visitors see it at the main address.
 - Sign in with Google, or an emailed link or code. The same page makes a new account, and a short setup page follows once.
 - **Home** is every project, grouped into Building, Paused, Ideas and Done. A phone shows one group at a time. Each project is a small, medium or large block, biggest first, and you choose the size. A plain list is one tap away.
 - **On a laptop**, opening a project moves the library into a list at the side. It can be hidden.

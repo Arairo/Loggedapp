@@ -28,6 +28,7 @@ const newPage = async (options) => {
 };
 const signIn = async (page, email) => {
   await page.goto(base);
+  await page.getByRole("link", { name: "Sign in" }).click();
   await page.getByLabel("Your email").fill(email);
   await page.getByRole("button", { name: "Continue with email" }).click();
   await page.getByLabel("Code from the email").fill("123456");
@@ -55,6 +56,24 @@ try {
   };
   const save = () => page.getByRole("button", { name: "Save", exact: true }).click();
   const entries = page.locator("[id^=entry-]");
+
+  await step("the front page opens without signing in, and goes nowhere else", async () => {
+    const answer = await fetch(base, { redirect: "manual" });
+    assert.equal(answer.status, 200, "no redirect to sign-in");
+    const words = await answer.text();
+    assert.match(words, /href="\/privacy"/);
+    assert.match(words, /What Logged asks for/);
+    const wide = await newPage({ viewport: { width: 1280, height: 900 } });
+    for (const [p, size] of [[page, "phone"], [wide, "laptop"]]) for (const scheme of ["light", "dark"]) {
+      await p.emulateMedia({ colorScheme: scheme });
+      await p.goto(base);
+      await p.waitForTimeout(1000);
+      await p.screenshot({ path: `${shots}/00-front-${size}-${scheme}.png`, fullPage: true });
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `front page scrolls sideways on ${size}`);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await wide.context().close();
+  });
 
   await step("a wrong code is refused, the right one signs in", async () => {
     await go("/projects/new");
@@ -571,6 +590,8 @@ try {
     assert.deepEqual((await local.db.query("select email from auth.users")).rows, [{ email: "other@example.com" }]);
     assert.equal((await local.db.query("select count(*)::int n from storage.objects")).rows[0].n, 0, "no photos left behind");
     await go("/");
+    await page.getByText("What Logged asks for").waitFor();
+    await go("/account");
     assert.match(page.url(), /sign-in/);
   });
   assert.deepEqual(faults, [], "no errors in the browser");
