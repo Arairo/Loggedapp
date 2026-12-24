@@ -1,7 +1,7 @@
 // npm run test:e2e — clicks through the built app in Chrome, with a pretend Supabase.
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import exifr from "exifr";
@@ -13,6 +13,7 @@ mkdirSync(shots, { recursive: true });
 const local = await startLocalSupabase({ port: 54329 });
 const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: local.url, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local", PORT: "3999" };
 if (!process.env.SKIP_BUILD) execFileSync(process.execPath, ["node_modules/next/dist/bin/next", "build"], { env, stdio: "ignore" });
+rmSync(".next/cache/fetch-cache", { recursive: true, force: true }); // an answer saved by an earlier run, such as "Google is off"
 const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start"], { env, stdio: ["ignore", "ignore", "inherit"] });
 const base = "http://localhost:3999";
 const browser = await chromium.launch({ channel: "chrome", args: ["--no-sandbox"] });
