@@ -6,7 +6,11 @@ import { Wait } from "@/components/wait";
 
 // The front page. Signed-out visitors see it at "/" (see proxy.ts). Google's review needs it to open without
 // signing in, say what Logged does and why it asks for your details, and link to the privacy page.
-export const metadata: Metadata = { title: { absolute: "Logged" } };
+export const metadata: Metadata = {
+  title: { absolute: "Logged" },
+  // Proves to Google Search Console who owns this address. Public, not a secret. Google checks it again later, so keep it.
+  verification: { google: "ucAhYW1rZiQo0EbxMgCki1i8SlvnOJWP_2WxRKZ7vD8" },
+};
 
 const does = [
   ["Log it as you build", "Add photos and a short note. The dates fill themselves in, so you can see what happened and when."],

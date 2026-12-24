@@ -63,6 +63,7 @@ try {
     const words = await answer.text();
     assert.match(words, /href="\/privacy"/);
     assert.match(words, /What Logged asks for/);
+    assert.match(words.split("</head>")[0], /<meta name="google-site-verification" content="ucAhYW1rZiQo0EbxMgCki1i8SlvnOJWP_2WxRKZ7vD8"/);
     const wide = await newPage({ viewport: { width: 1280, height: 900 } });
     for (const [p, size] of [[page, "phone"], [wide, "laptop"]]) for (const scheme of ["light", "dark"]) {
       await p.emulateMedia({ colorScheme: scheme });
