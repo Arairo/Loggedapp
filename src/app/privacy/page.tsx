@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Privacy", description: "What Logged 
 
 // Set in Vercel once the owner has picked a contact address. Must be there before other people can make accounts.
 const contact = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
-const changed = { en: "24 December 2026", ms: "24 Disember 2026" };
+const changed = { en: "25 December 2026", ms: "25 Disember 2026" };
 
 type Item = [question: string, answer: string];
 const text: Record<"en" | "ms", { title: string; when: string; other: string; items: Item[]; ask: Item; back: string }> = {
