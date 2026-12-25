@@ -13,6 +13,9 @@ const add = (who: string, body: string, kind = "update", solves: string | null =
 
 const tables = ["profiles", "projects", "entries", "media", "parts", "links", "steps"];
 
+/** Deletes a project the only way there is: into Recently deleted, then for good. */
+const bin = async (who: string, id: string) => { await as(who, "select bin_project($1)", [id]); await as(who, "select delete_binned($1)", [id]); };
+
 beforeAll(async () => {
   db = await openDb();
   [owner, other] = (await db.query("insert into auth.users (email) values ('a@x.my'),('b@x.my') returning id")).rows.map((r: any) => r.id);
@@ -40,7 +43,8 @@ describe.each(tables)("%s", (table) => {
   test("another student sees nothing and changes nothing", async () => {
     expect(await as(other, `select * from ${table}`)).toEqual([]);
     const before = (await db.query(`select count(*)::int n from ${table}`)).rows[0].n;
-    if (table !== "profiles") expect(await as(other, `delete from ${table} returning id`)).toEqual([]);
+    if (table === "projects") await denied(other, "delete from projects"); // nobody can, not even the owner: it goes through Recently deleted
+    else if (table !== "profiles") expect(await as(other, `delete from ${table} returning id`)).toEqual([]);
     expect((await db.query(`select count(*)::int n from ${table}`)).rows[0].n).toBe(before);
   });
   test("a signed-out visitor is refused", async () => {
@@ -101,7 +105,7 @@ test("logging resumes a paused project, but a sketch leaves an idea alone", asyn
   await as(owner, "update projects set status = 'paused' where id = $1", [id]);
   await log(true);
   expect(await status()).toBe("building");
-  await as(owner, "delete from projects where id = $1", [id]);
+  await bin(owner, id);
 });
 
 test("an entry can be private from the moment it is added", async () => {
@@ -115,7 +119,7 @@ test("only web addresses are accepted", () =>
 test("a fix must belong to the same project as its problem", async () => {
   const second = (await as(owner, "insert into projects (title) values ('Second') returning id"))[0].id;
   await denied(owner, "insert into entries (project_id, kind, body, solves_id) values ($1,'fix','x',$2)", [second, entry]);
-  await as(owner, "delete from projects where id = $1", [second]);
+  await bin(owner, second);
 });
 
 test("sharing shows the frozen copy only, without private entries", async () => {
@@ -142,7 +146,7 @@ test("stopping sharing hides the page, and sharing again keeps the address", asy
 });
 
 test("deleting a project removes everything in it", async () => {
-  await as(owner, "delete from projects where id = $1", [project]);
+  await bin(owner, project);
   for (const t of tables.slice(1)) expect((await db.query(`select * from ${t}`)).rows).toEqual([]);
 });
 

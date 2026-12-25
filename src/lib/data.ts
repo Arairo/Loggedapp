@@ -3,7 +3,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { dayOf } from "./dates";
 import { must, serverClient } from "./supabase/server";
-import type { Entry, Media, Person, Project, Team, Tile } from "./types";
+import type { Binned, Entry, Media, Person, Project, Team, Tile } from "./types";
 
 type Db = Awaited<ReturnType<typeof serverClient>>;
 
@@ -43,6 +43,13 @@ export const getProject = cache(async (id: string) => {
     db.from("media").select("*").eq("project_id", id).order("position").then(must),
   ])) as [Entry[], Media[]];
   return { project, team, entries, media, cover: media.find((m) => m.id === project.cover_media_id) ?? null, ...span(project, entries) };
+});
+
+/** Your projects in Recently deleted. Null until 0006_recently_deleted.sql has been run, and then deleting is still for good. */
+export const getBin = cache(async () => {
+  const { data, error } = await (await serverClient()).rpc("binned_projects");
+  if (error?.code === "PGRST202" || error?.code === "42883") return null;
+  return must({ data, error }) as Binned[];
 });
 
 /** Videos are offered once 0005_videos.sql has been run. Until then everything else still works. */

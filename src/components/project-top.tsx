@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ViewTransition } from "react";
-import type { getProject } from "@/lib/data";
+import { getBin, type getProject } from "@/lib/data";
 import { showDay, showMonth, showShort } from "@/lib/dates";
 import { photoSizes, photoUrl, smallPath } from "@/lib/paths";
 import type { LogEntry } from "@/lib/types";
@@ -38,7 +38,7 @@ export async function ProjectBar({ loaded, className = "page" }: { loaded: Loade
       <TeamButton project={p.id} title={p.title} team={team} />
       {team.mine && <ShareButton project={p.id} title={p.title} slug={p.shared ? p.slug : null} outOfDate={!!p.shared_at && p.updated_at > p.shared_at}
         hidden={entries.filter((e) => e.is_private).length} name={profile?.display_name ?? ""} />}
-      {team.mine && <EditButton project={{ id: p.id, title: p.title, summary: p.summary, my_part: p.my_part, team_part: p.team_part }} team={team.people.some((x) => x.user_id !== team.me && x.role !== "left")} />}
+      {team.mine && <EditButton project={{ id: p.id, title: p.title, summary: p.summary, my_part: p.my_part, team_part: p.team_part }} team={team.people.some((x) => x.user_id !== team.me && x.role !== "left")} kept={(await getBin()) !== null} />}
     </div>
   );
 }

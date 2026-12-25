@@ -43,24 +43,26 @@ export const Doomed = ({ projects }: { projects: Doomed[] }) => (
   </ul>
 );
 
-export function DeleteSheet({ projects, action, onClose, onDone }: { projects: Doomed[]; action: () => Promise<Result>; onClose: () => void; onDone?: () => void }) {
+/** `kept` is true when deleted projects wait in Recently deleted. */
+export function DeleteSheet({ projects, kept, action, onClose, onDone }: { projects: Doomed[]; kept: boolean; action: () => Promise<Result>; onClose: () => void; onDone?: () => void }) {
   const many = projects.length > 1;
   const name = many ? `${projects.length} projects` : "project";
   return (
     <TypeToDelete title={many ? `Delete ${name}?` : "Delete this project?"} words={sentence(projects)} label={`Delete ${name}`} keep={many ? "Keep them" : "Keep it"} action={action} onClose={onClose} onDone={onDone}>
       <Doomed projects={projects} />
-      <p className="mt-3">Every photo, note, plan and part in {many ? "them" : "it"} goes, and a shared link stops working. It can&rsquo;t be undone.</p>
+      <p className="mt-3">{kept ? <>{many ? "They wait" : "It waits"} in Recently deleted for <b>30 days</b>, where you can bring {many ? "them" : "it"} back. A shared link stops working now.</>
+        : <>Every photo, note, plan and part in {many ? "them" : "it"} goes, and a shared link stops working. It can&rsquo;t be undone.</>}</p>
     </TypeToDelete>
   );
 }
 
 /** At the end of a project's Edit sheet. */
-export function DeleteProject({ project }: { project: Doomed }) {
+export function DeleteProject({ project, kept }: { project: Doomed; kept: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" className="act !text-fault" onClick={() => setOpen(true)}>Delete project</button>
-      {open && <DeleteSheet projects={[project]} action={deleteProject.bind(null, project.id)} onClose={() => setOpen(false)} />}
+      {open && <DeleteSheet projects={[project]} kept={kept} action={deleteProject.bind(null, project.id)} onClose={() => setOpen(false)} />}
     </>
   );
 }

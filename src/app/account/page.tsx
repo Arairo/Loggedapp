@@ -7,7 +7,7 @@ import { DownloadAll } from "@/components/download-all";
 import { Dock, Header } from "@/components/header";
 import { Profile } from "@/components/profile";
 import { ThemeChoice } from "@/components/theme";
-import { getMe } from "@/lib/data";
+import { getBin, getMe } from "@/lib/data";
 import { dayOf, showDay } from "@/lib/dates";
 import { must, serverClient } from "@/lib/supabase/server";
 import type { Project } from "@/lib/types";
@@ -16,10 +16,10 @@ export const metadata: Metadata = { title: "Your account" };
 
 export default async function Page() {
   const db = await serverClient();
-  const [me, { data }, rows, projects] = await Promise.all([
+  const [me, { data }, rows, projects, bin] = await Promise.all([
     getMe(),
     db.auth.getUser(), db.from("profiles").select("display_name,course").then(must),
-    db.from("projects").select("id,owner_id,title,slug,shared_at").order("title").then(must) as Promise<Project[]>,
+    db.from("projects").select("id,owner_id,title,slug,shared_at").order("title").then(must) as Promise<Project[]>, getBin(),
   ]);
   const shared = projects.filter((p) => p.shared_at && p.owner_id === me);
   const joined = projects.some((p) => p.owner_id !== me);
@@ -54,6 +54,7 @@ export default async function Page() {
           <h2>Your projects are yours</h2>
           <p className="mt-1.5 text-soft">{projects.length === 1 ? "One project" : `${projects.length} projects`} so far. Download everything, photos included, whenever you like.{joined && " Team projects are in there too."}</p>
           <DownloadAll />
+          {bin && <Link href="/deleted" className="act mt-1 block">Recently deleted</Link>}
         </section>
         <div className="mt-6 flex flex-wrap items-start justify-between gap-x-6 border-t border-line pt-2">
           <Link href="/guide" className="act !text-ink">How Logged works</Link>
@@ -61,7 +62,7 @@ export default async function Page() {
           <form action={signOut}><button className="act !text-ink">Sign out</button></form>
         </div>
         {/* On its own, so nobody presses it on the way to Sign out. */}
-        <div className="mt-10 border-t border-line pt-2"><DeleteAccount joined={joined} own={projects.filter((p) => p.owner_id === me).map(({ id, title }) => ({ id, title }))} /></div>
+        <div className="mt-10 border-t border-line pt-2"><DeleteAccount joined={joined} binned={!!bin?.length} own={projects.filter((p) => p.owner_id === me).map(({ id, title }) => ({ id, title }))} /></div>
       </main>
       <Dock />
     </>

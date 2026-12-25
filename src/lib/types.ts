@@ -24,6 +24,9 @@ export type Person = { user_id: string; name: string; role: "owner" | "member" |
 /** Who is looking, and who else is in the project. people is empty when you work alone. */
 export type Team = { me: string; mine: boolean; ready: boolean; people: Person[] };
 
+/** A project in Recently deleted. "expired" ones can't come back and are cleared away. */
+export type Binned = { id: string; title: string; deleted_at: string; expired: boolean; team: boolean; photo: string | null };
+
 export type LogEntry = Entry & { photos: Media[] };
 
 export type SharedProject = {

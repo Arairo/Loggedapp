@@ -20,6 +20,9 @@ const add = async (who: string, body: string, onlyMe = false, photos: string[] =
 const invite = async (who = own) => (await one(who, "select create_invite($1) as t", [P])).t as string;
 const people = async (who: string) => ((await one(who, "select team_people() as p")).p as any[]).map((x) => `${x.name}:${x.role}`).join();
 
+/** Deletes a project the only way there is: into Recently deleted, then for good. */
+const bin = async (who: string, id: string) => { await as(who, "select bin_project($1)", [id]); await as(who, "select delete_binned($1)", [id]); };
+
 beforeAll(async () => {
   db = await openDb();
   [own, mem, out] = (await db.query("insert into auth.users (email) values ('o@x.my'),('m@x.my'),('x@x.my') returning id")).rows.map((r: any) => r.id);
@@ -54,7 +57,7 @@ test("a video is exactly as visible as its still picture", async () => {
   await no(own, "insert into media (project_id, entry_id, path, seconds) select $1, id, $2, 900 from entries where project_id = $1 limit 1 returning 1", [Q, `${Q}/${u()}.jpg`]);
   const page = (await one(own, "select preview_shared_project($1) as p", [Q])).p;
   expect(page.entries.flatMap((x: any) => x.photos.map((y: any) => y.seconds))).toEqual([12]);
-  await as(own, "delete from projects where id = $1", [Q]);
+  await bin(own, Q);
   P = keep;
 });
 
@@ -131,7 +134,7 @@ test("nobody changes someone else's entry", async () => {
 test("nothing can be moved to another project", async () => {
   const mine = (await one(mem, "insert into projects (title) values ('Mine') returning id")).id;
   for (const t of ["entries", "parts", "links", "steps", "media"]) await no(mem, `update ${t} set project_id = $1 returning 1`, [mine]);
-  await as(mem, "delete from projects where id = $1", [mine]);
+  await bin(mem, mine);
 });
 
 test("a step takes your own name and no one else's", async () => {
@@ -193,6 +196,75 @@ test("stopped and expired links don't work", async () => {
   await db.query("update private.project_invites set expires_at = now() - interval '1 second'");
   await no(out, "select join_project($1)", [old]);
   expect((await one(out, "select peek_invite($1) as p", [old])).p).toBeNull();
+});
+
+test("a deleted project is hidden from everyone, and only its owner can bring it back", async () => {
+  const keep = P;
+  P = (await one(own, "insert into projects (title) values ('Boat') returning id")).id;
+  await as(mem, "select join_project($1)", [await invite()]);
+  const photo = await file(own), theirs = await file(mem), hidden = await file(mem), left = await file(own);
+  const mine = await add(own, "hull", false, [photo]);
+  await add(mem, "motor", false, [theirs]);
+  await add(mem, "their secret", true, [hidden]);
+  await as(own, "insert into parts (project_id, name) values ($1,'Pump')", [P]);
+  await as(own, "update projects set leftovers_path = $2 where id = $1", [P, left]);
+  const slug = (await one(own, "select share_project($1,$2) as s", [P, u()])).s, link = await invite();
+  for (const who of [mem, out, null]) await no(who, "select bin_project($1)", [P]);
+  await no(own, "delete from projects where id = $1 returning 1", [P]); // never in one step
+  await no(own, "update projects set deleted_at = now() where id = $1 returning 1", [P]);
+  await no(own, "select delete_binned($1)", [P]); // only from Recently deleted
+
+  await as(own, "select bin_project($1)", [P]);
+  for (const who of [own, mem, out]) {
+    await no(who, "select 1 from projects where id = $1", [P]);
+    for (const t of ["parts", "links", "steps", "project_members"]) await no(who, `select 1 from ${t} where project_id = $1`, [P]);
+    await no(who, "select 1 from entries where project_id = $1 and not is_private", [P]);
+    await no(who, "select add_entry($1,'x','update','2026-12-01',null,'[]')", [P]);
+    await no(who, "update projects set title = 'x' where id = $1 returning 1", [P]);
+    await no(who, "update entries set body = 'x' where id = $1 returning 1", [mine]);
+    await no(who, "select share_project($1,$2)", [P, u()]);
+    await no(who, "select preview_shared_project($1)", [P]);
+    await no(who, "select create_invite($1)", [P]);
+    await no(who, "select join_project($1)", [link]);
+  }
+  expect((await one(null, "select get_shared_project($1) as p", [slug])).p).toBeNull();
+  // The owner still reaches the files, to clear them. Nobody else does, and a teammate's Only me photo stays out of reach.
+  const seen = async (who: string) => (await as(who, "select name from storage.objects where name = any($1) order by 1", [[photo, theirs, hidden, left]])).map((r) => r.name);
+  expect(await seen(own)).toEqual([photo, theirs, left].sort());
+  expect(await seen(mem)).toEqual([hidden]);
+  expect(((await one(own, "select binned_files($1) as f", [P])).f as string[]).sort()).toEqual([photo, theirs, left].sort());
+  for (const who of [mem, out]) {
+    expect((await one(who, "select binned_projects() as b")).b).toEqual([]);
+    expect((await one(who, "select binned_files($1) as f", [P])).f).toEqual([]);
+    await no(who, "select restore_project($1)", [P]);
+    await no(who, "select delete_binned($1)", [P]);
+  }
+  expect((await one(own, "select binned_projects() as b")).b).toMatchObject([{ id: P, title: "Boat", expired: false, team: true, photo: theirs }]);
+
+  await as(own, "select restore_project($1)", [P]);
+  expect((await as(mem, "select body from entries where project_id = $1 order by body", [P])).map((r) => r.body)).toEqual(["hull", "motor", "their secret"]);
+  expect((await one(own, "select shared, deleted_at from projects where id = $1", [P]))).toEqual({ shared: null, deleted_at: null });
+
+  // After 30 days it can only go.
+  await as(own, "select bin_project($1)", [P]);
+  await db.query("update projects set deleted_at = now() - interval '31 days' where id = $1", [P]);
+  await no(own, "select restore_project($1)", [P]);
+  expect((await one(own, "select binned_projects() as b")).b).toMatchObject([{ expired: true }]);
+  await as(own, "select delete_binned($1)", [P]);
+  expect((await db.query("select 1 from entries where project_id = $1", [P])).rows).toEqual([]);
+  P = keep;
+});
+
+test("a team project you already deleted doesn't stop you deleting your account", async () => {
+  const [solo] = (await db.query("insert into auth.users (email) values ('solo@x.my') returning id")).rows.map((r: any) => r.id);
+  const keep = P;
+  P = (await one(solo, "insert into projects (title) values ('Kite') returning id")).id;
+  await as(mem, "select join_project($1)", [await invite(solo)]);
+  await no(solo, "select delete_my_account()");
+  await as(solo, "select bin_project($1)", [P]);
+  await as(solo, "select delete_my_account()");
+  expect((await db.query("select 1 from projects where id = $1", [P])).rows).toEqual([]);
+  P = keep;
 });
 
 test("deleting an account never takes the team's work with it", async () => {

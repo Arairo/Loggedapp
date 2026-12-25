@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { all, getMe } from "@/lib/data";
+import { all, getBin, getMe } from "@/lib/data";
 import { NEXT, safeNext } from "@/lib/next";
 import { clipPath, photoFiles, sharedPath, sharedPaths } from "@/lib/paths";
 import { must, serverClient } from "@/lib/supabase/server";
@@ -302,19 +302,39 @@ async function deleteFiles(db: SupabaseClient, project: string) {
     (await removeFiles(db, "project-photos", paths.flatMap(photoFiles)));
 }
 
+/** Into Recently deleted. Public copies of its photos go straight away. The rest waits 30 days. */
+async function binProject(db: SupabaseClient, project: string): Promise<Result> {
+  const shared = await currentShare(db, project);
+  return (shared && (await removeFiles(db, "shared-photos", sharedPaths(project, shared)))) || ((await db.rpc("bin_project", { p_project: project })).error?.message ?? null);
+}
+
+/** For good, files first. If that fails the project stays in Recently deleted, so you can try again. */
+async function clearProject(db: SupabaseClient, project: string): Promise<Result> {
+  const paths = must(await db.rpc("binned_files", { p_project: project })) as string[];
+  return (await removeFiles(db, "project-photos", paths.flatMap(photoFiles))) || ((await db.rpc("delete_binned", { p_project: project })).error?.message ?? null);
+}
+
+/** Until 0006_recently_deleted.sql has been run, deleting is still for good, and the sheet says so. */
+async function deleteNow(db: SupabaseClient, project: string): Promise<Result> {
+  const failed = await deleteFiles(db, project);
+  if (failed) return failed;
+  const { data, error } = await db.from("projects").delete().eq("id", project).select("id");
+  return error?.message ?? (data?.length ? null : "Try again.");
+}
+
 /** Deletes one at a time and stops at the first problem, so the message can say exactly what is left. */
 export async function deleteProjects(projects: string[]): Promise<Result> {
   const db = await serverClient();
   // Only your own. Checked before any photo is touched, because a teammate may remove their own photos.
   const own = must(await db.from("projects").select("id,title").eq("owner_id", await getMe()).in("id", projects)) as { id: string; title: string }[];
   if (!projects.length || own.length !== new Set(projects).size) return "Not deleted. Only a project's owner can delete it. Reload the page and try again.";
+  const remove = (await getBin()) ? binProject : deleteNow;
   let gone = 0;
   for (const { id, title } of own) {
-    const failed = await deleteFiles(db, id);
-    const { data, error } = failed ? { data: null, error: { message: failed } } : await db.from("projects").delete().eq("id", id).select("id");
-    if (error || !data?.length) {
+    const problem = await remove(db, id);
+    if (problem) {
       if (gone) revalidatePath("/", "layout");
-      return `${title} wasn't deleted. ${error?.message ?? "Try again."}${gone ? ` ${gone} of ${own.length} are gone.` : ""}`;
+      return `${title} wasn't deleted. ${problem}${gone ? ` ${gone} of ${own.length} are gone.` : ""}`;
     }
     gone++;
   }
@@ -325,7 +345,27 @@ export async function deleteProjects(projects: string[]): Promise<Result> {
 export async function deleteProject(project: string): Promise<Result> {
   const problem = await deleteProjects([project]);
   if (problem) return problem;
-  redirect("/");
+  redirect("/?deleted=1");
+}
+
+export async function restoreProject(project: string): Promise<Result> {
+  const { error } = await (await serverClient()).rpc("restore_project", { p_project: project });
+  if (error) return `Not brought back. ${error.message}`;
+  revalidatePath("/", "layout");
+  return null;
+}
+
+export async function deleteForGood(project: string): Promise<Result> {
+  const problem = await clearProject(await serverClient(), project);
+  if (problem) return `Not deleted. ${problem}`;
+  revalidatePath("/", "layout");
+  return null;
+}
+
+/** Clears away your own projects whose 30 days are over. Runs when you open Logged, because the app has no secret key to do it by itself. */
+export async function clearExpired() {
+  const db = await serverClient();
+  for (const { id } of ((await getBin()) ?? []).filter((p) => p.expired)) await clearProject(db, id);
 }
 
 /** `team` also removes what you added to other people's projects. Without it, those entries stay, with no name. */
@@ -342,6 +382,10 @@ export async function deleteAccount(team: boolean): Promise<Result> {
   // Only your own projects, never everything you can see.
   for (const { id } of own) {
     const failed = await deleteFiles(db, id);
+    if (failed) return `Not deleted. ${failed}`;
+  }
+  for (const { id } of (await getBin()) ?? []) {
+    const failed = await clearProject(db, id);
     if (failed) return `Not deleted. ${failed}`;
   }
   const mine = (await all<Entry>(db, "entries", "id,project_id,author_id,is_private")).filter((e) => e.author_id === me && !own.some((p) => p.id === e.project_id) && (team || e.is_private));

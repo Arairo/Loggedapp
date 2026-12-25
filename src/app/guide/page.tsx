@@ -31,7 +31,7 @@ const parts: [heading: string, items: [question: string, answer: string[]][]][] 
   ]],
   ["Looking after it", [
     ["Put Logged on your phone", ["On Android, open Logged in Chrome, press the three dots, then Add to Home screen. On an iPhone, open it in Safari, press Share, then Add to Home Screen."]],
-    ["Delete a project", ["On the home page, press Select, tap the projects, then press Delete. You type a short sentence first, because it can't be undone. Only the owner can delete a team's project."]],
+    ["Delete a project", ["On the home page, press Select, tap the projects, then press Delete. You type a short sentence first. Only the owner can delete a team's project.", "Changed your mind? Press Recently deleted at the bottom of the home page, then Bring it back. You have 30 days."]],
     ["Keep your own copy", ["Your account page has Download everything, photos included."]],
   ]],
 ];

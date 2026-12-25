@@ -19,13 +19,14 @@ type Picking = { ids: string[]; flip: (id: string) => void } | null;
 const hint: Record<Status, string> = { building: "Working on these now", paused: "Set aside for later", idea: "Not started yet", done: "Finished" };
 
 /** Your projects. A phone shows one group at a time, a laptop shows them all with the names down the side. */
-export function Library({ tiles, startAsList, year }: { tiles: Tile[]; startAsList: boolean; year: string }) {
+export function Library({ tiles, startAsList, year, bin }: { tiles: Tile[]; startAsList: boolean; year: string; /** How many wait in Recently deleted. Null when there is no such thing yet. */ bin: number | null }) {
   const [asList, setAsList] = useState(startAsList);
   const [picked, setPicked] = useState<string[] | null>(null);
   const [asking, setAsking] = useState(false);
   const [gone, setGone] = useState("");
   const all = groups(tiles);
-  const asked = useSearchParams().get("show");
+  const params = useSearchParams(), asked = params.get("show");
+  const note = gone || (params.has("deleted") ? "The project is deleted." : "");
   const here = all.find((g) => g.status === asked) ?? all[0];
   // The address remembers the group, so Back brings you to where you were.
   const show = (status: Status) => window.history.replaceState(null, "", `/?show=${status}`);
@@ -55,7 +56,7 @@ export function Library({ tiles, startAsList, year }: { tiles: Tile[]; startAsLi
           ))}
         </div>
       </div>
-      {gone && <p role="status" className="mt-4 font-semibold text-mat">{gone}</p>}
+      {note && <p role="status" className="mt-4 font-semibold text-mat">{note}{!!bin && <> <Link href="/deleted" className="link">Bring {/^\d+ projects are/.test(note) ? "them" : "it"} back</Link></>}</p>}
       <div className="hidden lg:block">{tools}</div>
       {all.map((g) => (
         <section key={g.status} aria-labelledby={g.status} className={`lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-x-10 lg:border-t lg:border-line lg:pb-16 lg:pt-7 ${g === here ? "" : "max-lg:hidden"}`}>
@@ -71,6 +72,7 @@ export function Library({ tiles, startAsList, year }: { tiles: Tile[]; startAsLi
         </section>
       ))}
       <div className="mt-6 border-t border-line pt-1 lg:hidden">{tools}</div>
+      {!!bin && <Link href="/deleted" className="act relative">Recently deleted<span className="ml-2 font-normal text-soft">{bin}</span><Wait /></Link>}
       {picked && (
         <div className="bar !z-20" role="group" aria-label="Selected projects">
           <div className="mx-auto flex max-w-2xl items-center gap-3">
@@ -80,7 +82,7 @@ export function Library({ tiles, startAsList, year }: { tiles: Tile[]; startAsLi
           </div>
         </div>
       )}
-      {asking && <DeleteSheet projects={doomed} action={deleteProjects.bind(null, doomed.map((d) => d.id))} onClose={() => setAsking(false)}
+      {asking && <DeleteSheet projects={doomed} kept={bin !== null} action={deleteProjects.bind(null, doomed.map((d) => d.id))} onClose={() => setAsking(false)}
         onDone={() => { setGone(doomed.length === 1 ? `${doomed[0].title} is deleted.` : `${doomed.length} projects are deleted.`); setAsking(false); setPicked(null); }} />}
     </>
   );

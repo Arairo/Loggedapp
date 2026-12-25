@@ -583,7 +583,8 @@ try {
     await mate.getByRole("button", { name: "Edit", exact: true }).click();
     await mate.getByRole("button", { name: "Delete project" }).click();
     await confirmDelete(mate, "Delete project");
-    await mate.waitForURL(base + "/");
+    await mate.waitForURL(base + "/?deleted=1");
+    await mate.getByRole("link", { name: "Recently deleted" }).waitFor(); // it was their only project
     await mate.goto(`${base}/account`);
     await mate.getByRole("button", { name: "Delete account" }).click();
     await confirmDelete(mate, "Delete my account");
@@ -840,8 +841,43 @@ try {
     await shot("26-delete", false);
     await confirmDelete(page, "Delete 2 projects");
     await page.getByText("2 projects are deleted.").waitFor();
-    assert.equal(await page.getByRole("link", { name: /Old rig/ }).count(), 0);
-    assert.equal((await local.db.query("select count(*)::int n from public.projects")).rows[0].n, before - 2);
+    await page.waitForFunction(() => !document.querySelector("main").innerText.includes("Old rig"));
+    assert.equal((await local.db.query("select count(*)::int n from public.projects where deleted_at is null")).rows[0].n, before - 2);
+    await shot("49-deleted-note", false);
+    // Changed my mind about one of them.
+    await page.getByRole("link", { name: "Bring them back" }).click();
+    await page.getByRole("heading", { name: "Recently deleted" }).waitFor();
+    await page.getByText("30 days left").first().waitFor();
+    await shot("50-recently-deleted", false);
+    await page.context().setOffline(true);
+    await page.getByRole("button", { name: "Bring it back Old rig one" }).click();
+    await page.getByRole("button", { name: "Try again" }).waitFor();
+    await page.context().setOffline(false);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByText("Old rig one is back.").waitFor();
+    await page.getByRole("link", { name: "Open it" }).click();
+    await page.getByRole("heading", { name: "Old rig one" }).waitFor();
+    await go("/deleted");
+    await page.getByRole("button", { name: "Delete for good Old rig two" }).click();
+    await confirmDelete(page, "Delete for good");
+    await page.getByText("Old rig two is gone for good.").waitFor();
+    await page.getByText("Nothing here.").waitFor();
+    assert.equal((await local.db.query("select count(*)::int n from public.projects where title = 'Old rig two'")).rows[0].n, 0);
+    await go("/?show=idea");
+    assert.equal(await page.getByRole("link", { name: /Recently deleted/ }).count(), 0, "no link when there is nothing in it");
+    // Before 0006_recently_deleted.sql has been run, deleting is for good, and it says so.
+    await local.db.exec("alter function public.binned_projects() rename to later; grant delete on public.projects to authenticated");
+    await go("/?show=idea");
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    await page.getByRole("button", { name: "Select Old rig one" }).click();
+    await bar.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("dialog").getByText("can\u2019t be undone").waitFor();
+    await confirmDelete(page, "Delete project");
+    await page.getByText("Old rig one is deleted.").waitFor();
+    assert.equal(await page.getByRole("link", { name: /^Bring/ }).count(), 0);
+    assert.equal((await local.db.query("select count(*)::int n from public.projects where title = 'Old rig one'")).rows[0].n, 0);
+    await local.db.exec("alter function public.later() rename to binned_projects; revoke delete on public.projects from authenticated");
+    await go("/?show=idea");
     await page.getByRole("button", { name: "Show as a list" }).click();
     await page.getByRole("button", { name: "Select", exact: true }).click();
     await page.getByRole("button", { name: "Select Wall clock" }).click();
@@ -880,8 +916,38 @@ try {
     await page.getByRole("button", { name: "Delete project" }).click();
     await page.getByText("I want to delete RC desk arm", { exact: true }).waitFor();
     await confirmDelete(page, "Delete project");
-    await page.waitForURL(base + "/");
-    assert.equal((await local.db.query("select count(*)::int n from storage.objects where name like $1", [project + "%"])).rows[0].n, 0, "no photos left behind");
+    await page.waitForURL(base + "/?deleted=1");
+    await page.getByText("The project is deleted.").waitFor();
+    const files = async () => (await local.db.query("select count(*)::int n from storage.objects where name like $1", [project + "%"])).rows[0].n;
+    const kept = await files();
+    assert.ok(kept > 0, "its photos wait too");
+    await go("/deleted");
+    await page.getByRole("button", { name: "Bring it back RC desk arm" }).waitFor();
+    assert.equal(await page.locator("main img").first().evaluate(async (i) => { await i.decode(); return i.naturalWidth > 0; }), true, "you can see which one it was");
+    await go(`/projects/${project}`);
+    await page.getByText("Nothing at this address").waitFor();
+    await go("/deleted");
+    await page.getByRole("button", { name: /^Bring it back/ }).click();
+    await page.getByRole("link", { name: "Open it" }).click();
+    await page.getByRole("heading", { name: "RC desk arm" }).waitFor();
+    assert.ok(await entries.count() > 3, "the log came back with it");
+    assert.equal(await files(), kept);
+    // 30 days later it's cleared away the next time you open Logged.
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Delete project" }).click();
+    await confirmDelete(page, "Delete project");
+    await page.waitForURL(base + "/?deleted=1");
+    await local.db.query("update public.projects set deleted_at = now() - interval '31 days' where id = $1", [project]);
+    await go("/");
+    for (let i = 0; i < 40 && await files(); i++) await page.waitForTimeout(150);
+    assert.equal(await files(), 0, "no photos left behind");
+    assert.equal((await local.db.query("select count(*)::int n from public.projects where id = $1", [project])).rows[0].n, 0);
+    // One left in Recently deleted, for deleting the account to clear.
+    await newProject("Last rig", "Just an idea");
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Delete project" }).click();
+    await confirmDelete(page, "Delete project");
+    await page.waitForURL(base + "/?deleted=1");
   });
 
   await step("delete the account, and only that account", async () => {
@@ -893,6 +959,7 @@ try {
     await page.waitForURL(/sign-in/);
     await page.getByRole("heading", { name: "Your account is deleted" }).waitFor();
     assert.deepEqual((await local.db.query("select email from auth.users")).rows, [{ email: "other@example.com" }]);
+    assert.equal((await local.db.query("select count(*)::int n from public.projects where title = 'Last rig'")).rows[0].n, 0);
     assert.equal((await local.db.query("select count(*)::int n from storage.objects")).rows[0].n, 0, "no photos left behind");
     await go("/");
     await page.getByText("What Logged asks for").waitFor();
