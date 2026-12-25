@@ -6,6 +6,7 @@ import { showLong, toDay } from "@/lib/dates";
 import { photoUrl, smallPath } from "@/lib/paths";
 import type { ReadyPhoto } from "@/lib/photos";
 import type { Status } from "@/lib/types";
+import { PlayBadge } from "./clip";
 import { Icon } from "./icons";
 import { Sheet } from "./sheet";
 
@@ -14,7 +15,7 @@ const DRAFT = "logged-draft";
 const statusWord: Record<Status, string> = { building: "Building", paused: "Paused", idea: "Idea", done: "Done" };
 type Choice = { id: string; title: string; status: Status; path: string | null };
 
-export function AddForm({ start, projects, fixing, sketch }: { start: string; projects: Choice[]; fixing: { id: string; body: string } | null; sketch: boolean }) {
+export function AddForm({ start, projects, fixing, sketch, videos }: { videos: boolean; start: string; projects: Choice[]; fixing: { id: string; body: string } | null; sketch: boolean }) {
   const router = useRouter();
   const [project, setProject] = useState(projects.find((p) => p.id === start)!);
   const [choosing, setChoosing] = useState(false);
@@ -27,6 +28,7 @@ export function AddForm({ start, projects, fixing, sketch }: { start: string; pr
   const [onlyMe, setOnlyMe] = useState(false);
   const [state, setState] = useState<"" | "reading" | "saving">("");
   const [progress, setProgress] = useState(0);
+  const [part, setPart] = useState(-1); // how far along a video is
   const [error, setError] = useState("");
   const [leaving, setLeaving] = useState(false);
   const sent = useRef(new Set<string>());
@@ -48,30 +50,31 @@ export function AddForm({ start, projects, fixing, sketch }: { start: string; pr
   const back = `/projects/${start}`;
 
   async function pick(files: File[]) {
-    const images = files.filter((f) => f.type.startsWith("image/"));
+    const images = files.filter((f) => f.type.startsWith("image/") || (videos && f.type.startsWith("video/")));
     const room = LIMIT - photos.length;
     if (!images.length) return;
-    setError(images.length > room ? `Up to ${LIMIT} photos at a time. The rest were left out.` : "");
+    setError(images.length > room ? `Up to ${LIMIT} at a time. The rest were left out.` : "");
     setState("reading");
-    const { preparePhoto } = await import("@/lib/photos");
+    const { prepareFile, cantOpen } = await import("@/lib/photos");
     const ready: ReadyPhoto[] = [];
-    let unread = 0;
+    const unread: string[] = [];
     for (const file of images.slice(0, room)) {
-      try { ready.push(await preparePhoto(file)); } catch { unread++; }
+      try { ready.push(await prepareFile(file, setPart)); } catch { unread.push(cantOpen(file)); }
+      setPart(-1);
     }
     const all = [...photos, ...ready].sort((a, b) => (a.day ?? "9999").localeCompare(b.day ?? "9999"));
     setPhotos(all);
     if (!dayTouched && all[0]?.day) setDay(all[0].day);
-    if (unread) setError(`${unread} ${unread === 1 ? "photo" : "photos"} couldn't be opened. Use JPEG, PNG or WebP.`);
+    if (unread.length) setError([...(unread.length > 1 ? [`${unread.length} couldn't be opened.`] : []), ...new Set(unread)].join(" "));
     setState("");
   }
 
   async function save() {
     setState("saving"); setError(""); setProgress(0);
-    const fail = (why: string) => { setState(""); setError(`Not saved yet. ${why} Your note and photos are still here, so you can try again.`); };
+    const fail = (why: string) => { setState(""); setError(`Not saved yet. ${why} Your note and pictures are still here, so you can try again.`); };
     try {
       const { uploadPhotos } = await import("@/lib/upload");
-      if (!(await uploadPhotos(project.id, photos, sent.current, setProgress))) return fail("A photo didn't upload.");
+      if (!(await uploadPhotos(project.id, photos, sent.current, setProgress))) return fail("Something didn't upload.");
       const groups = splitting
         ? [...days, null].map((d) => ({ day: d ?? day, photos: photos.filter((p) => p.day === d) })).filter((g) => g.photos.length)
         : [{ day, photos }];
@@ -79,7 +82,7 @@ export function AddForm({ start, projects, fixing, sketch }: { start: string; pr
       for (const [i, g] of groups.entries()) {
         const result = await addEntry(project.id, {
           body: i === 0 ? body : "", day: g.day, kind: fixing ? "fix" : problem ? "problem" : "update", solves: fixing?.id ?? null, onlyMe, start: !sketch,
-          photos: g.photos.map((p) => ({ path: `${project.id}/${p.id}.jpg`, width: p.width, height: p.height })),
+          photos: g.photos.map((p) => ({ path: `${project.id}/${p.id}.jpg`, width: p.width, height: p.height, seconds: p.seconds })),
         });
         if ("error" in result) return fail(result.error + ".");
         savedIds.current.push(result.id);
@@ -95,10 +98,10 @@ export function AddForm({ start, projects, fixing, sketch }: { start: string; pr
     router.replace(`/projects/${project.id}?saved=${savedIds.current.join(",")}`);
   }
 
-  const picker = (label: React.ReactNode, camera: boolean, className: string) => (
+  const picker = (label: React.ReactNode, camera: "" | "photo" | "video", className: string) => (
     <label className={`${className} cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-mat`}>
       {label}
-      <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" multiple={!camera} capture={camera ? "environment" : undefined} disabled={state !== ""}
+      <input type="file" className="sr-only" accept={camera === "video" ? "video/*" : `image/jpeg,image/png,image/webp${videos && !camera ? ",video/*" : ""}`} multiple={!camera} capture={camera ? "environment" : undefined} disabled={state !== ""}
         onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; void pick(files); }} />
     </label>
   );
@@ -126,18 +129,21 @@ export function AddForm({ start, projects, fixing, sketch }: { start: string; pr
             {photos.map((p) => (
               <li key={p.id} className="relative">
                 <img src={p.preview} alt={p.day ? `Photo from ${showLong(p.day)}` : "Photo with no date"} className="photo !aspect-square" />
-                <button type="button" className="absolute right-0 top-0 flex size-12 items-start justify-end p-1.5" aria-label="Remove photo" disabled={state !== ""} onClick={() => setPhotos(photos.filter((x) => x !== p))}><span className="rounded-full bg-ink p-1 text-page"><Icon name="close" size={16} width={3} /></span></button>
+                <PlayBadge seconds={p.seconds} />
+                <button type="button" className="absolute right-0 top-0 flex size-12 items-start justify-end p-1.5" aria-label={p.seconds ? "Remove video" : "Remove photo"} disabled={state !== ""} onClick={() => setPhotos(photos.filter((x) => x !== p))}><span className="rounded-full bg-ink p-1 text-page"><Icon name="close" size={16} width={3} /></span></button>
               </li>
             ))}
-            {photos.length < LIMIT && <li>{picker(<>Add<br />more</>, false, "planned flex aspect-square items-center justify-center text-center text-base font-semibold leading-tight text-mat")}</li>}
+            {photos.length < LIMIT && <li>{picker(<>Add<br />more</>, "", "planned flex aspect-square items-center justify-center text-center text-base font-semibold leading-tight text-mat")}</li>}
           </ul>
         ) : (
-          <div className="grid grid-cols-2 gap-3 font-bold text-mat-deep">
-            {picker(<><Icon name="camera" size={34} />Take a photo</>, true, "flex h-37 flex-col items-center justify-center gap-2.5 rounded-button bg-mat-wash active:opacity-70")}
-            {picker(<><Icon name="pictures" size={34} />Choose photos</>, false, "flex h-37 flex-col items-center justify-center gap-2.5 rounded-button bg-mat-wash active:opacity-70")}
+          <div className={`grid gap-3 font-bold text-mat-deep ${videos ? "grid-cols-3 text-center text-base leading-tight" : "grid-cols-2"}`}>
+            {picker(<><Icon name="camera" size={34} />Take a photo</>, "photo", "flex h-37 flex-col items-center justify-center gap-2.5 rounded-button bg-mat-wash active:opacity-70")}
+            {videos && picker(<><Icon name="video" size={34} />Take a video</>, "video", "flex h-37 flex-col items-center justify-center gap-2.5 rounded-button bg-mat-wash active:opacity-70")}
+            {picker(<><Icon name="pictures" size={34} />{videos ? "Choose photos or videos" : "Choose photos"}</>, "", "flex h-37 flex-col items-center justify-center gap-2.5 rounded-button bg-mat-wash active:opacity-70")}
           </div>
         )}
-        {state === "reading" && <p role="status" className="small mt-2">Getting your photos ready</p>}
+        {state === "reading" && <p role="status" className="small mt-2">{part < 0 ? "Getting it ready" : `Making the video smaller, ${Math.round(part * 100)}%. Keep this page open.`}</p>}
+        {photos.some((p) => p.cut) && <p className="small mt-2">Videos keep the first 30 seconds. For a longer one, put it on YouTube and add the link under Parts and links.</p>}
 
         <label className="mt-6 block font-bold">{fixing ? "What did you do?" : problem ? "What went wrong?" : "What happened?"}
           <textarea className="field mt-2 font-normal" rows={4} maxLength={5000} placeholder="A few words is plenty" value={body} onChange={(e) => write(e.target.value)} />
@@ -160,7 +166,7 @@ export function AddForm({ start, projects, fixing, sketch }: { start: string; pr
         {error && <p role="alert" className="mt-4 font-semibold text-fault">{error}</p>}
       </main>
       <div className="bar"><div className="mx-auto max-w-lg sm:px-5">
-        <button className="btn btn-main btn-big" disabled={empty || state !== ""}>{state === "saving" ? (photos.length > 1 ? `Saving photo ${Math.min(progress + 1, photos.length)} of ${photos.length}` : "Saving") : "Save"}</button>
+        <button className="btn btn-main btn-big" disabled={empty || state !== ""}>{state === "saving" ? (photos.length > 1 ? `Saving ${Math.min(progress + 1, photos.length)} of ${photos.length}` : "Saving") : "Save"}</button>
       </div></div>
 
       {choosing && (

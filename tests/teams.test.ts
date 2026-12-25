@@ -34,6 +34,30 @@ beforeAll(async () => {
 test("an Only me photo never becomes the cover", async () =>
   expect((await db.query("select m.path from projects p join media m on m.id = p.cover_media_id")).rows[0].path).toBe(ownerFile));
 
+test("a video is exactly as visible as its still picture", async () => {
+  const seen = async (who: string | null, path: string) => (await as(who, "select 1 from storage.objects where name = $1", [path.replace(".jpg", ".mp4")]).catch(() => [])).length;
+  const clip = async (who: string, onlyMe: boolean) => {
+    const path = await file(who);
+    await as(who, "insert into storage.objects (bucket_id, name) values ('project-photos', $1)", [path.replace(".jpg", ".mp4")]);
+    const e = (await one(who, "select add_entry($1,'clip','update','2026-12-01',null,$2,$3) as id", [P, JSON.stringify([{ path, width: 1, height: 1, seconds: 12 }]), onlyMe])).id;
+    expect((await one(who, "select seconds from media where entry_id = $1", [e])).seconds).toBe(12);
+    return path;
+  };
+  const Q = (await one(own, "insert into projects (title) values ('Clips') returning id")).id, keep = P;
+  P = Q;
+  await as(mem, "select join_project($1)", [await invite()]);
+  const open = await clip(own, false), hidden = await clip(own, true), theirs = await clip(mem, true);
+  expect([await seen(own, open), await seen(mem, open), await seen(out, open), await seen(null, open)]).toEqual([1, 1, 0, 0]);
+  expect([await seen(own, hidden), await seen(mem, hidden), await seen(out, hidden)]).toEqual([1, 0, 0]);
+  expect([await seen(own, theirs), await seen(mem, theirs)]).toEqual([0, 1]);
+  await no(mem, "delete from storage.objects where name = $1 returning 1", [open.replace(".jpg", ".mp4")]);
+  await no(own, "insert into media (project_id, entry_id, path, seconds) select $1, id, $2, 900 from entries where project_id = $1 limit 1 returning 1", [Q, `${Q}/${u()}.jpg`]);
+  const page = (await one(own, "select preview_shared_project($1) as p", [Q])).p;
+  expect(page.entries.flatMap((x: any) => x.photos.map((y: any) => y.seconds))).toEqual([12]);
+  await as(own, "delete from projects where id = $1", [Q]);
+  P = keep;
+});
+
 test("an invite link is long, and only its fingerprint is kept", async () => {
   token = await invite();
   expect(token).toMatch(/^[\w-]{43}$/);

@@ -14,7 +14,7 @@ export type Entry = {
   id: string; author_id: string | null; project_id: string; kind: Kind; body: string; happened_on: string;
   solves_id: string | null; is_private: boolean; created_at: string;
 };
-export type Media = { id: string; project_id: string; entry_id: string; path: string; width: number; height: number; position: number };
+export type Media = { id: string; project_id: string; entry_id: string; path: string; width: number; height: number; position: number; seconds?: number | null };
 export type Part = { id: string; project_id: string; name: string; note: string; url: string | null; quantity: number; have: boolean };
 export type Link = { id: string; project_id: string; label: string; url: string };
 export type Step = { id: string; project_id: string; name: string; done: boolean; claimed_by?: string | null };
@@ -29,7 +29,7 @@ export type LogEntry = Entry & { photos: Media[] };
 export type SharedProject = {
   project_id: string; shared_at: string; folder: string; title: string; summary: string; status: Status;
   next_step: string; my_part: string; team_part: string; author: string; course: string; team?: string[]; cover: string | null;
-  entries: { id: string; kind: Kind; body: string; happened_on: string; solves_id: string | null; photos: { id: string; width: number; height: number }[] }[];
+  entries: { id: string; kind: Kind; body: string; happened_on: string; solves_id: string | null; photos: { id: string; width: number; height: number; seconds?: number | null }[] }[];
   parts: { name: string; url: string | null; quantity: number }[];
   links: { label: string; url: string }[];
 };

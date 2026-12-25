@@ -17,6 +17,8 @@ It is free and starts as one person's own tool. UNITEN students come next.
 - **Teams** are people invited to one project with a link that lasts 7 days. Everyone can add entries and change the plan, steps, parts and links. Names show beside entries once there is more than one person. A step can say who is doing it. There are two roles, owner and member. Only the owner invites, removes, renames, shares publicly, hands over and deletes.
 - **First steps** teach a new person by having them do four real things in their own project, one at a time. They tick themselves off and can be hidden. **How Logged works** explains everything else and is always there.
 - **Deleting projects** is done from Select on the home page, or from Edit. You type a sentence first. Only the owner can.
+- **Videos** go in the log like photos: the first 30 seconds, made small on the phone, about 6 MB. Longer ones are a link.
+- **Photos can be changed**: replace, remove or add them in an entry, and change the cover from the project page. A new cover photo goes in the log too.
 - **Leftovers** are one photo and one line for the whole project, not a place for every part.
 - **My year** shows what you finished and fixed, and saves as a picture.
 - **Adding to the log** takes photos, an optional note, or both. Photo dates fill in the entry's date. Photos from several days can become one entry per day, which is how a finished project gets imported.

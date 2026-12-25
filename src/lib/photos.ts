@@ -2,7 +2,7 @@ import Compressor from "compressorjs";
 import exifr from "exifr";
 import { toDay } from "./dates";
 
-export type ReadyPhoto = { id: string; day: string | null; big: Blob; small: Blob; width: number; height: number; preview: string };
+export type ReadyPhoto = { id: string; day: string | null; big: Blob; small: Blob; width: number; height: number; preview: string; clip?: Blob; seconds?: number; cut?: boolean };
 
 async function readDay(file: File) {
   try {
@@ -31,3 +31,10 @@ export async function preparePhoto(file: File): Promise<ReadyPhoto> {
   const size = await createImageBitmap(big);
   return { id: crypto.randomUUID(), day, big, small, width: size.width, height: size.height, preview: URL.createObjectURL(small) };
 }
+
+/** A photo or a video, whichever it is. */
+export async function prepareFile(file: File, progress?: (part: number) => void) {
+  return file.type.startsWith("video/") ? (await import("./videos")).prepareVideo(file, progress) : preparePhoto(file);
+}
+export const cantOpen = (file: File) => !file.type.startsWith("video/") ? "That photo couldn't be opened. Use JPEG, PNG or WebP."
+  : typeof VideoEncoder === "undefined" ? "This browser can't get videos ready. Update it, or use Chrome." : "That video couldn't be opened. Try another one, or put it on YouTube and add the link under Parts and links.";

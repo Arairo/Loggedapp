@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { all, getMe } from "@/lib/data";
 import { NEXT, safeNext } from "@/lib/next";
-import { photoFiles, sharedPath, sharedPaths } from "@/lib/paths";
+import { clipPath, photoFiles, sharedPath, sharedPaths } from "@/lib/paths";
 import { must, serverClient } from "@/lib/supabase/server";
 import type { Entry, Kind, Media, SharedProject, Size, Status, Step } from "@/lib/types";
 
@@ -115,7 +115,8 @@ export async function useAsCover(project: string, photo: string) {
   return change(project, (db) => db.from("projects").update({ cover_media_id: photo, cover_chosen: true }).eq("id", project));
 }
 
-export type NewPhoto = { path: string; width: number; height: number };
+/** `seconds` is only there for a video. */
+export type NewPhoto = { path: string; width: number; height: number; seconds?: number };
 export type NewEntry = { body: string; day: string; kind: Kind; solves: string | null; onlyMe: boolean; start: boolean; photos: NewPhoto[] };
 
 // The photos are already in storage. This saves the entry and its photos together, or not at all.
@@ -169,7 +170,8 @@ export async function addPhotos(project: string, entry: string, photos: NewPhoto
   const there = must(await db.from("media").select("position").eq("entry_id", entry)) as Pick<Media, "position">[];
   if (there.length + photos.length > 15) return "Not saved. An entry can hold 15 photos.";
   const start = Math.max(0, ...there.map((m) => m.position));
-  const { data, error } = await db.from("media").insert(photos.map((p, i) => ({ project_id: project, entry_id: entry, ...p, position: start + i + 1 }))).select("id");
+  const video = photos.some((p) => p.seconds);
+  const { data, error } = await db.from("media").insert(photos.map((p, i) => ({ project_id: project, entry_id: entry, path: p.path, width: p.width, height: p.height, ...(video ? { seconds: p.seconds ?? null } : {}), position: start + i + 1 }))).select("id");
   if (error || !data.length) return `Not saved. ${error?.code === "42501" ? NOT_YOURS : error?.message ?? NOT_YOURS}`;
   await keepCover(db, project);
   revalidatePath("/", "layout");
@@ -258,11 +260,11 @@ export async function shareProject(project: string): Promise<Result> {
   const before = await currentShare(db, project);
   const entries = must(await db.from("entries").select("id,is_private").eq("project_id", project)) as { id: string; is_private: boolean }[];
   const open = new Set(entries.filter((e) => !e.is_private).map((e) => e.id));
-  const photos = (must(await db.from("media").select("id,entry_id,path").eq("project_id", project)) as Media[]).filter((m) => open.has(m.entry_id));
+  const photos = (must(await db.from("media").select("*").eq("project_id", project)) as Media[]).filter((m) => open.has(m.entry_id));
 
   // Copy the photos to a new public folder first, then switch the page over in one step.
   const folder = randomUUID();
-  const copies = photos.map((m) => ({ from: m.path, to: sharedPath(project, folder, m.id) }));
+  const copies = photos.flatMap((m) => { const to = sharedPath(project, folder, m.id); return [{ from: m.path, to }, ...(m.seconds ? [{ from: clipPath(m.path), to: clipPath(to) }] : [])]; });
   for (let i = 0; i < copies.length; i += 6) {
     const done = await Promise.all(copies.slice(i, i + 6).map((c) =>
       db.storage.from("project-photos").copy(c.from, c.to, { destinationBucket: "shared-photos" })));

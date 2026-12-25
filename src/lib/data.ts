@@ -45,6 +45,9 @@ export const getProject = cache(async (id: string) => {
   return { project, team, entries, media, cover: media.find((m) => m.id === project.cover_media_id) ?? null, ...span(project, entries) };
 });
 
+/** Videos are offered once 0005_videos.sql has been run. Until then everything else still works. */
+export const canAddVideos = cache(async () => !(await (await serverClient()).from("media").select("seconds").limit(1)).error);
+
 /** When a project began and was last worked on, from its log. */
 export function span(project: Pick<Project, "id" | "created_at">, entries: Pick<Entry, "project_id" | "happened_on">[]) {
   const created = dayOf(project.created_at);

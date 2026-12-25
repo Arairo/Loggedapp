@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AddForm } from "@/components/add-form";
+import { canAddVideos } from "@/lib/data";
 import { must, serverClient } from "@/lib/supabase/server";
 import type { Entry, Media, Project, Status } from "@/lib/types";
 
@@ -19,7 +20,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const media = covers.length ? (must(await db.from("media").select("id,path").in("id", covers)) as Pick<Media, "id" | "path">[]) : [];
   const fixing = /^[0-9a-f-]{36}$/.test(q.fix ?? "") ? (must(await db.from("entries").select("*").eq("id", q.fix!).eq("project_id", start.id)) as Entry[])[0] : undefined;
   return (
-    <AddForm start={start.id} sketch={q.sketch === "1" && start.status === "idea"} fixing={fixing ? { id: fixing.id, body: fixing.body } : null}
+    <AddForm videos={await canAddVideos()} start={start.id} sketch={q.sketch === "1" && start.status === "idea"} fixing={fixing ? { id: fixing.id, body: fixing.body } : null}
       projects={projects.map((p) => ({ id: p.id, title: p.title, status: p.status, path: media.find((m) => m.id === p.cover_media_id)?.path ?? null }))} />
   );
 }

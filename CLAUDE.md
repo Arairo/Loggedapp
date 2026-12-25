@@ -16,7 +16,8 @@ Read SPEC.md first. The rules in "Rules that must not break" win over any reques
 
 ## Security
 - Every table has row-level security and explicit column grants. Never fix "permission denied" by granting to `anon`.
-- Your own photos go through `src/app/photo`, never a signed link, so phones can keep them.
+- Your own photos go through `src/app/photo`, never a signed link, so phones can keep them. Videos are the one exception, because phones ask for them in pieces: that route checks who you are, then passes on a link that lasts an hour.
+- A video is a `media` row with `seconds`: `abc.jpg` is its still picture, `abc.mp4` the video. Delete files with `photoFiles()`, which covers all of them. Videos are always made again on the device, never uploaded as they came, because phones hide the location inside.
 - `anon` may call `get_shared_project` and nothing else.
 - Which projects you may open is decided by `private.my_projects()`. Change it there, not in each policy. Being able to open a project is not enough for owner actions: those also check `private.is_owner`.
 - Never loop over "every project I can read" to delete something. That includes teammates' projects. Filter by `owner_id`.

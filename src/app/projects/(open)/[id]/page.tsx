@@ -9,7 +9,7 @@ import { ChangeCover } from "@/components/change-cover";
 import { Cover, ProjectBar, ProjectHead } from "@/components/project-top";
 import { StartButton } from "@/components/status-button";
 import { Wait } from "@/components/wait";
-import { getProject } from "@/lib/data";
+import { canAddVideos, getProject } from "@/lib/data";
 import { must, serverClient } from "@/lib/supabase/server";
 import type { LogEntry, Part, Step } from "@/lib/types";
 
@@ -34,7 +34,7 @@ export default async function Page({ params, searchParams }: Props) {
   const changeCover = <ChangeCover project={id} photos={choices} cover={p.cover_media_id} />;
   const waiting = steps.filter((s) => !s.done).map((s) => s.name);
   const saved = ((await searchParams).saved ?? "").split(",").filter((x) => entries.some((e) => e.id === x));
-  const list = <Log project={id} entries={log} cover={p.cover_media_id} started={p.status !== "idea" && created <= first ? created : null} team={team} />;
+  const list = <Log project={id} entries={log} cover={p.cover_media_id} started={p.status !== "idea" && created <= first ? created : null} team={team} videos={await canAddVideos()} />;
 
   // When a teammate has the next step, don't ask you whether it's finished.
   const doing = steps.find((s) => !s.done && s.name === p.next_step && s.claimed_by)?.claimed_by;

@@ -16,6 +16,7 @@ function read(token) {
   const claims = JSON.parse(Buffer.from(p, "base64url").toString());
   return claims.exp > Date.now() / 1000 ? claims : null;
 }
+const mimeOf = (name) => (name.endsWith(".mp4") ? "video/mp4" : "image/jpeg");
 const id = (name) => { if (!/^[a-z_]+$/.test(name)) throw new Error(`Bad name ${name}`); return `"${name}"`; };
 
 export async function startLocalSupabase({ port = 54321, folder } = {}) {
@@ -152,10 +153,10 @@ export async function startLocalSupabase({ port = 54321, folder } = {}) {
         } else {
           const [own, path] = split(rest); // a signed-in download
           if (!(await canSee(own, path))) return [404, { message: "Object not found" }];
-          return [200, readFileSync(fileAt(own, path)), "image/jpeg"];
+          return [200, readFileSync(fileAt(own, path)), mimeOf(path)];
         }
         const f = fileAt(bucket, name);
-        return existsSync(f) ? [200, readFileSync(f), "image/jpeg"] : [404, { message: "Object not found" }];
+        return existsSync(f) ? [200, readFileSync(f), mimeOf(name)] : [404, { message: "Object not found" }];
       }
       if (rest === "copy") {
         const { bucketId, sourceKey, destinationBucket, destinationKey } = json();
@@ -167,8 +168,13 @@ export async function startLocalSupabase({ port = 54321, folder } = {}) {
         return [200, { Key: destinationKey }];
       }
       if (rest.startsWith("sign/")) {
-        const bucket = rest.slice(5);
         const { paths, expiresIn } = json();
+        if (!paths) { // one file
+          const [bucket, path] = split(rest.slice(5));
+          if (!(await canSee(bucket, path))) return [400, { message: "Object not found" }];
+          return [200, { signedURL: `/object/sign/${bucket}/${path}?token=${sign({ url: `${bucket}/${path}`, exp: Math.floor(Date.now() / 1000) + expiresIn })}` }];
+        }
+        const bucket = rest.slice(5);
         const out = [];
         for (const path of paths) {
           const ok = await canSee(bucket, path);

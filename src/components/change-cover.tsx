@@ -4,6 +4,7 @@ import { addCover, useAsCover, type Result } from "@/app/projects/actions";
 import { toDay } from "@/lib/dates";
 import { photoSizes } from "@/lib/paths";
 import type { Media } from "@/lib/types";
+import { PlayBadge } from "./clip";
 import { Icon } from "./icons";
 import { PickPhoto } from "./pick-photo";
 import { Sheet } from "./sheet";
@@ -30,6 +31,7 @@ export function ChangeCover({ project, photos, cover }: { project: string; photo
                 <button type="button" className="relative block w-full rounded-photo" disabled={busy} aria-pressed={p.id === cover} aria-label={`Use photo ${i + 1} as the cover`}
                   onClick={() => start(async () => { const e = await useAsCover(project, p.id); setError(e); if (!e) setOpen(false); })}>
                   <img {...photoSizes(p.path)} sizes="130px" loading="lazy" alt="" className={`photo ${p.id === cover ? "!outline-3 !outline-mat" : ""}`} />
+                  <PlayBadge seconds={p.seconds} />
                   {p.id === cover && <span className="absolute right-1.5 top-1.5 rounded-full bg-mat p-1 text-on"><Icon name="check" size={16} width={3} /></span>}
                 </button>
               </li>

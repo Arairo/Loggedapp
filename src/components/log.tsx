@@ -6,13 +6,14 @@ import { showLong } from "@/lib/dates";
 import { photoSizes, photoUrl } from "@/lib/paths";
 import type { LogEntry, Team } from "@/lib/types";
 import { Ago } from "./ago";
+import { Clip, PlayBadge } from "./clip";
 import { ConfirmButton } from "./confirm-button";
 import { Icon } from "./icons";
 import { useLastSeen } from "./seen";
 import { PickPhoto } from "./pick-photo";
 import { Sheet } from "./sheet";
 
-export function Log({ project, entries, cover, started, team }: { project: string; entries: LogEntry[]; cover: string | null; started: string | null; team: Team }) {
+export function Log({ project, entries, cover, started, team, videos }: { project: string; entries: LogEntry[]; cover: string | null; started: string | null; team: Team; videos: boolean }) {
   const isNew = useLastSeen(project);
   const together = team.people.length > 1 || entries.some((e) => !e.author_id); // names only show once there is more than one person
   const nameOf = (id: string | null) => id === team.me ? "You" : team.people.find((p) => p.user_id === id)?.name || (id ? "A teammate" : "Former teammate");
@@ -41,7 +42,7 @@ export function Log({ project, entries, cover, started, team }: { project: strin
               {e.photos.length > 0 && (
                 <ul className={`mt-2.5 grid gap-1.5 ${e.photos.length > 1 ? "grid-cols-2" : ""} ${e.photos.length > 4 ? "sm:grid-cols-3" : ""}`}>
                   {e.photos.map((p, n) => (
-                    <li key={p.id}><a href={photoUrl(p.path)} target="_blank" rel="noreferrer"><img {...photoSizes(p.path)} sizes={e.photos.length > 1 ? "(min-width: 64rem) 300px, 45vw" : "(min-width: 64rem) 600px, 90vw"} loading="lazy" alt={`Photo ${n + 1} from ${showLong(e.happened_on)}`} className="photo" /></a></li>
+                    <li key={p.id}>{p.seconds ? <Clip src={photoUrl(p.path)} label={`Video from ${showLong(e.happened_on)}, ${p.seconds} seconds`} /> : <a href={photoUrl(p.path)} target="_blank" rel="noreferrer"><img {...photoSizes(p.path)} sizes={e.photos.length > 1 ? "(min-width: 64rem) 300px, 45vw" : "(min-width: 64rem) 600px, 90vw"} loading="lazy" alt={`Photo ${n + 1} from ${showLong(e.happened_on)}`} className="photo" /></a>}</li>
                   ))}
                 </ul>
               )}
@@ -51,7 +52,7 @@ export function Log({ project, entries, cover, started, team }: { project: strin
         })}
         {started && <Point last color="bg-ink"><p className="min-h-7 text-base text-soft"><Ago day={started} long /></p><p>Started.</p></Point>}
       </ol>
-      {editing && <EntrySheet key={editing.id} project={project} entry={editing} cover={cover} own={editing.author_id === team.me} writer={nameOf(editing.author_id)} together={together} onClose={() => setOpen(null)} />}
+      {editing && <EntrySheet key={editing.id} project={project} entry={editing} cover={cover} own={editing.author_id === team.me} writer={nameOf(editing.author_id)} together={together} videos={videos} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -68,7 +69,7 @@ function Point({ id, last, color, children }: { id?: string; last: boolean; colo
   );
 }
 
-function EntrySheet({ project, entry: e, cover, own, writer, together, onClose }: { project: string; entry: LogEntry; cover: string | null; own: boolean; writer: string; together: boolean; onClose: () => void }) {
+function EntrySheet({ project, entry: e, cover, own, writer, together, videos, onClose }: { project: string; entry: LogEntry; cover: string | null; own: boolean; writer: string; together: boolean; videos: boolean; onClose: () => void }) {
   const [body, setBody] = useState(e.body);
   const [day, setDay] = useState(e.happened_on);
   const [onlyMe, setOnlyMe] = useState(e.is_private);
@@ -84,22 +85,22 @@ function EntrySheet({ project, entry: e, cover, own, writer, together, onClose }
         <label className="flex min-h-12 items-center justify-between gap-4 leading-tight"><span><span className="block font-semibold">Only me</span><span className="small">{together ? "Hidden from your team and from the shared page" : "Never shows on a shared page"}</span></span><input type="checkbox" className="size-6 accent-mat" checked={onlyMe} onChange={(x) => setOnlyMe(x.target.checked)} /></label>
         <button className="btn btn-main btn-big" disabled={busy}>{busy ? "Saving" : "Save"}</button>
       </form>}
-      {(e.photos.length > 0 || own) && <h3 className="mt-6 text-lg">Photos</h3>}
+      {(e.photos.length > 0 || own) && <h3 className="mt-6 text-lg">{videos ? "Photos and videos" : "Photos"}</h3>}
       {e.photos.length > 0 && (
         <ul className="rows mt-2">
           {e.photos.map((p, i) => (
             <li key={p.id} className="flex items-center gap-3.5 py-2.5">
-              <img {...photoSizes(p.path)} sizes="96px" alt={`Photo ${i + 1}`} className="photo thumb !w-24 flex-none" />
+              <span className="relative w-24 flex-none"><img {...photoSizes(p.path)} sizes="96px" alt={`Photo ${i + 1}`} className="photo thumb" /><PlayBadge seconds={p.seconds} /></span>
               <div className="flex min-w-0 flex-1 flex-wrap gap-x-5">
                 {p.id === cover ? <span className="small flex min-h-12 items-center">Cover photo</span> : !e.is_private && <button type="button" className="act" disabled={busy} onClick={() => run(() => useAsCover(project, p.id))}>Use as cover</button>}
-                {own && <PickPhoto project={project} disabled={busy} onError={setError} className="act" save={([photo]) => replacePhoto(project, p.id, photo)}>Replace<span className="sr-only"> photo {i + 1}</span></PickPhoto>}
-                {own && <ConfirmButton label="Remove" question="Remove this photo? This can't be undone." action={() => removePhoto(project, p.id)} />}
+                {own && <PickPhoto videos={videos} project={project} disabled={busy} onError={setError} className="act" save={([photo]) => replacePhoto(project, p.id, photo)}>Replace<span className="sr-only"> photo {i + 1}</span></PickPhoto>}
+                {own && <ConfirmButton label="Remove" question={`Remove this ${p.seconds ? "video" : "photo"}? This can't be undone.`} action={() => removePhoto(project, p.id)} />}
               </div>
             </li>
           ))}
         </ul>
       )}
-      {own && e.photos.length < 15 && <PickPhoto many project={project} disabled={busy} onError={setError} className="btn mt-3 w-full" save={(photos) => addPhotos(project, e.id, photos)}><Icon name="pictures" size={20} />Add photos</PickPhoto>}
+      {own && e.photos.length < 15 && <PickPhoto many videos={videos} project={project} disabled={busy} onError={setError} className="btn mt-3 w-full" save={(photos) => addPhotos(project, e.id, photos)}><Icon name="pictures" size={20} />{videos ? "Add photos or videos" : "Add photos"}</PickPhoto>}
       {error && <p role="alert" className="mt-3 font-semibold text-fault">{error}</p>}
       <div className="mt-2"><ConfirmButton label="Delete entry" question="Delete this entry and its photos? This can't be undone." action={() => deleteEntry(project, e.id)} /></div>
     </Sheet>

@@ -1,5 +1,6 @@
 import { showFull, showLong } from "@/lib/dates";
 import type { SharedProject } from "@/lib/types";
+import { Clip } from "./clip";
 import { Icon } from "./icons";
 
 type Page = Omit<SharedProject, "project_id" | "folder" | "shared_at">;
@@ -64,7 +65,7 @@ export function SharedView({ page: p, src }: { page: Page; src: (photo: string) 
                   <div className="min-w-0 pb-7">
                     <p className="text-base leading-[1.625rem] text-soft">{showLong(e.happened_on)}{e.kind !== "update" && <b className={`ml-2 ${e.kind === "problem" ? "text-fault" : "text-mat"}`}>{e.kind === "problem" ? "Went wrong" : "Fixed"}</b>}</p>
                     {e.body && <p className="mt-1 whitespace-pre-wrap break-words">{e.body}</p>}
-                    {e.photos.length > 0 && <div className={`mt-2.5 grid gap-1.5 ${e.photos.length > 1 ? "grid-cols-2" : ""}`}>{e.photos.map((x, n) => <img key={x.id} src={src(x.id)} alt={`Photo ${n + 1} from ${showLong(e.happened_on)}`} loading="lazy" className="photo" />)}</div>}
+                    {e.photos.length > 0 && <div className={`mt-2.5 grid gap-1.5 ${e.photos.length > 1 ? "grid-cols-2" : ""}`}>{e.photos.map((x, n) => x.seconds ? <Clip key={x.id} src={src(x.id)} label={`Video from ${showLong(e.happened_on)}, ${x.seconds} seconds`} /> : <img key={x.id} src={src(x.id)} alt={`Photo ${n + 1} from ${showLong(e.happened_on)}`} loading="lazy" className="photo" />)}</div>}
                   </div>
                 </li>
               ))}

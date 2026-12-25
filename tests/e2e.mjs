@@ -270,6 +270,43 @@ try {
     await go(`/projects/${project}`);
   });
 
+  await step("a long phone video is made small and loses its hidden location, then plays", async () => {
+    const dir = join(local.files, "project-photos", project);
+    const clip = "tests/fixtures/clip.mp4";
+    assert.ok(readFileSync(clip).includes("+03.1390"), "the test video should start with a location");
+    // Before 0005_videos.sql has been run, videos aren't offered and nothing breaks.
+    await local.db.exec("alter table public.media rename column seconds to later");
+    await go(`/add?project=${project}`);
+    await page.getByLabel("Take a photo").waitFor({ state: "attached" });
+    assert.equal(await page.getByLabel("Take a video").count(), 0);
+    await go(`/projects/${project}`);
+    await entries.first().waitFor();
+    await local.db.exec("alter table public.media rename column later to seconds");
+    await go(`/add?project=${project}`);
+    await page.getByLabel("Take a video").waitFor({ state: "attached" });
+    await shot("44-add-video");
+    await page.getByLabel(/Choose photos/).setInputFiles(clip);
+    await page.getByRole("button", { name: "Remove video" }).waitFor({ timeout: 120000 });
+    await page.getByText("Videos keep the first 30 seconds").waitFor();
+    await shot("45-video-picked");
+    await page.getByLabel("What happened?").fill("First full test on the desk.");
+    await save();
+    await page.getByRole("dialog", { name: "Saved" }).waitFor({ timeout: 30000 });
+    await page.getByRole("button", { name: "Not yet, keep it next" }).click();
+    const name = readdirSync(dir).find((n) => n.endsWith(".mp4"));
+    const bytes = readFileSync(join(dir, name));
+    assert.ok(!bytes.includes("+03.1390") && !bytes.includes("\u00a9xyz", 0, "latin1"), "no hidden location");
+    assert.ok(bytes.length < 9e6, `${bytes.length} bytes`);
+    const video = page.locator("main ol video");
+    assert.equal(await video.getAttribute("preload"), "none");
+    const played = await video.evaluate(async (v) => { v.muted = true; await v.play(); await new Promise((r) => setTimeout(r, 500)); v.pause(); return { t: v.currentTime, d: v.duration, w: v.videoWidth, h: v.videoHeight }; });
+    assert.ok(played.t > 0 && Math.abs(played.d - 30) < 0.3, JSON.stringify(played));
+    assert.deepEqual([played.w, played.h], [720, 960], "upright, and 720 across");
+    assert.equal((await fetch(`${base}/photo/${project}/${name}`, { redirect: "manual" })).status, 404, "signed out");
+    await video.scrollIntoViewIfNeeded();
+    await shot("46-video-in-log", false);
+  });
+
   await step("an Only me entry, the plan, parts, leftovers and links", async () => {
     await page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Add to log" }).click();
     await page.getByLabel("What happened?").fill("Dad's workshop door code is on the fridge.");
@@ -684,11 +721,14 @@ try {
     const files = unzipSync(readFileSync(await (await zip).path()));
     const names = Object.keys(files);
     assert.equal(JSON.parse(strFromU8(files["projects.json"])).projects.length, 5);
-    assert.equal(names.filter((n) => n.startsWith("RC desk arm")).length, 6, "five log photos and the leftovers");
+    assert.equal(names.filter((n) => n.startsWith("RC desk arm")).length, 7, "five log photos, a video and the leftovers");
+    assert.equal(names.filter((n) => n.endsWith(".mp4")).length, 1);
   });
 
   await step("stop sharing and delete a project", async () => {
     const photo = await visitor.locator("main img").first().getAttribute("src");
+    const film = await visitor.locator("main video").getAttribute("src");
+    assert.equal((await fetch(film)).headers.get("content-type"), "video/mp4", "the shared page has the video");
     assert.equal((await fetch(photo)).status, 200);
     await go(`/projects/${project}`);
     await page.getByRole("button", { name: "Share", exact: true }).click();
@@ -698,6 +738,7 @@ try {
     await visitor.goto(shared);
     await visitor.getByText("Nothing at this address").waitFor();
     assert.equal((await fetch(photo)).status, 404);
+    assert.equal((await fetch(film)).status, 404);
     await go(`/projects/${project}/edit`);
     await page.getByRole("button", { name: "Delete project" }).click();
     await page.getByText("I want to delete RC desk arm", { exact: true }).waitFor();
