@@ -8,6 +8,7 @@ const parts: [heading: string, items: [question: string, answer: string[]][]][] 
   ["The basics", [
     ["Start a project", ["Press New project and give it a name. Say if it's just an idea, being built or already finished. That's all it needs.", "An idea has a dashed outline. It turns solid once you start building."]],
     ["Add to the log", ["Press Add to log, then add photos, a note, or both. The date comes from the photos.", "Photos from several days can become one entry per day. That's the quick way to add a project you've already finished."]],
+    ["Change photos", ["Press Change cover on a project's photo to pick another one or add a new one.", "To replace, remove or add photos in an entry, press the three dots beside it."]],
     ["Know where you left off", ["After you save an entry, Logged asks what's next. Your answer sits at the top of the project and on its block on the home page. Tick it when it's done."]],
     ["When something goes wrong", ["Press Something went wrong when you add it. Once it's sorted, press I fixed it and say how. The two stay linked, so you can find the answer next time."]],
   ]],

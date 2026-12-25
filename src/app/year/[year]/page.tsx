@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AddLink, Dock, Header } from "@/components/header";
+import { Dock, Header } from "@/components/header";
 import { YearPicture } from "@/components/year-picture";
 import { all, getMe, span } from "@/lib/data";
 import { shortMonth } from "@/lib/dates";
@@ -65,7 +65,7 @@ export default async function Page({ params }: Props) {
           </div>
         </div>
       </main>
-      <Dock><AddLink /></Dock>
+      <Dock />
     </>
   );
 }

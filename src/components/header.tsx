@@ -36,17 +36,13 @@ export function BackBar({ href = "/", label = "Projects", children }: { href?: s
   );
 }
 
-/** The bottom of the screen on a phone. The way home is always on the left, the main button in the middle. */
-export function Dock({ at, children }: { at?: "projects" | "search"; children: React.ReactNode }) {
+/** The bottom of the screen on a phone. The big spot in the middle, where a thumb lands, is always the way home. */
+export function Dock({ at, project, sketch = false }: { at?: "projects" | "search"; project?: string; sketch?: boolean }) {
   return (
     <nav className="bar dock lg:hidden" aria-label="Go to">
-      <Link href="/" className="dock-item relative" aria-current={at === "projects" ? "page" : undefined}><Icon name="home" />Projects<Wait /></Link>
-      {children}
+      <Link href={project ? `/add?project=${project}${sketch ? "&sketch=1" : ""}` : "/add"} className="dock-item relative !text-mat"><Icon name="add" />{sketch ? "Add sketch" : "Add to log"}<Wait /></Link>
+      <Link href="/" className="dock-home relative overflow-hidden" aria-current={at === "projects" ? "page" : undefined}><Icon name="home" />Projects<Wait /></Link>
       <Link href="/search" className="dock-item relative" aria-current={at === "search" ? "page" : undefined}><Icon name="search" />Search<Wait /></Link>
     </nav>
   );
-}
-
-export function AddLink({ project }: { project?: string }) {
-  return <Link href={project ? `/add?project=${project}` : "/add"} className="btn btn-main relative overflow-hidden">Add to log<Wait /></Link>;
 }

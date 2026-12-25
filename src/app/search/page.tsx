@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AddLink, Dock, Header } from "@/components/header";
+import { Dock, Header } from "@/components/header";
 import { SearchView, type Found } from "@/components/search-view";
 import { all } from "@/lib/data";
 import { showDay } from "@/lib/dates";
@@ -30,5 +30,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
       ...mine(steps, p.id).filter((x) => x.name !== p.next_step).map((x) => ({ where: "Steps", text: x.name, to: "/plan" })),
     ].filter((l) => l.text),
   }));
-  return (<><Header search={false} /><SearchView key={q} start={q} projects={found} /><Dock at="search"><AddLink /></Dock></>);
+  return (<><Header search={false} /><SearchView key={q} start={q} projects={found} /><Dock at="search" /></>);
 }

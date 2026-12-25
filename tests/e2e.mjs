@@ -140,7 +140,7 @@ try {
   });
 
   await step("photos from two days become two entries, even after an upload fails", async () => {
-    await page.getByRole("link", { name: "Add to log" }).click();
+    await page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Add to log" }).click();
     await page.getByLabel("What happened?").waitFor();
     assert.ok(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), "nothing to save yet");
     await shot("14-add");
@@ -194,7 +194,7 @@ try {
   });
 
   await step("log a problem, then solve it, then undo a mistake", async () => {
-    await page.getByRole("link", { name: "Add to log" }).click();
+    await page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Add to log" }).click();
     await page.getByRole("button", { name: "Something went wrong" }).click();
     await page.getByLabel("What went wrong?").fill("The gripper slips on smooth objects.");
     await save();
@@ -209,7 +209,7 @@ try {
     await page.getByText("For: The gripper slips").waitFor();
     assert.equal(await page.getByRole("link", { name: "I fixed it" }).count(), 0);
     const before = await entries.count();
-    await page.getByRole("link", { name: "Add to log" }).click();
+    await page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Add to log" }).click();
     await page.getByLabel("What happened?").fill("Wrong project, oops.");
     await save();
     await page.getByRole("button", { name: "Undo this entry" }).click();
@@ -217,8 +217,61 @@ try {
     assert.equal(await entries.count(), before);
   });
 
+  await step("change the cover, and add, replace and remove photos", async () => {
+    await go(`/projects/${project}`);
+    const q = async (sql) => (await local.db.query(sql, [project])).rows;
+    const stored = () => readdirSync(join(local.files, "project-photos", project)).length;
+    const coverNow = async () => (await q("select cover_media_id c from projects where id = $1"))[0].c;
+    const before = { files: stored(), photos: (await q("select id from media where project_id = $1")).length, cover: await coverNow() };
+    await shot("40-project");
+    await page.getByRole("button", { name: "Change cover" }).click();
+    await shot("41-cover", false);
+    await page.getByRole("button", { name: /Use photo \d as the cover/, pressed: false }).last().click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    const chosen = await coverNow();
+    assert.notEqual(chosen, before.cover);
+    // Replace that same photo: it stays the cover, in the same place, and the old files are gone.
+    const sheetOf = async (id) => {
+      const entry = (await q(`select entry_id e from media where project_id = $1 and id = '${id}'`))[0].e;
+      await page.locator(`#entry-${entry}`).getByRole("button", { name: /Change entry/ }).click();
+      return page.getByRole("dialog", { name: "Change entry" });
+    };
+    let sheet = await sheetOf(chosen);
+    await shot("42-entry-photos", false);
+    const row = sheet.getByRole("listitem").filter({ hasText: "Cover photo" });
+    await row.getByLabel(/Replace/).setInputFiles(fixtures[2]);
+    await page.waitForFunction(() => !document.body.innerText.match(/Getting it ready|Saving/));
+    for (let i = 0; i < 50 && (await coverNow()) === chosen; i++) await page.waitForTimeout(100);
+    const swapped = await coverNow();
+    assert.ok(swapped && swapped !== chosen, "the new photo took over as the cover");
+    await page.waitForTimeout(400);
+    assert.equal(stored(), before.files, "the old photo's files are gone");
+    // Add one more, then remove the cover. Another photo takes over.
+    await sheet.getByLabel("Add photos").setInputFiles(fixtures[3]);
+    await page.waitForFunction((n) => document.querySelectorAll("dialog li").length > n, await sheet.getByRole("listitem").count()).catch(() => {});
+    assert.equal(stored(), before.files + 2);
+    await row.getByRole("button", { name: "Remove" }).click();
+    await row.getByRole("button", { name: "Remove" }).click();
+    for (let i = 0; i < 50 && stored() !== before.files; i++) await page.waitForTimeout(100);
+    assert.equal(stored(), before.files);
+    const after = await coverNow();
+    assert.ok(after && after !== swapped, "a cover is never lost while there are photos");
+    await sheet.getByRole("button", { name: "Close" }).click();
+    // A brand new cover also lands in the log.
+    const count = await entries.count();
+    await page.getByRole("button", { name: "Change cover" }).click();
+    await page.getByLabel("Add a new photo").setInputFiles(fixtures[3]);
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.equal(await entries.count(), count + 1);
+    // The big middle spot is the way home, wherever you are.
+    await page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Projects" }).click();
+    await page.waitForURL(base + "/");
+    await shot("43-home", false);
+    await go(`/projects/${project}`);
+  });
+
   await step("an Only me entry, the plan, parts, leftovers and links", async () => {
-    await page.getByRole("link", { name: "Add to log" }).click();
+    await page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Add to log" }).click();
     await page.getByLabel("What happened?").fill("Dad's workshop door code is on the fridge.");
     await page.getByRole("button", { name: "Only me" }).click();
     await save();
@@ -631,7 +684,7 @@ try {
     const files = unzipSync(readFileSync(await (await zip).path()));
     const names = Object.keys(files);
     assert.equal(JSON.parse(strFromU8(files["projects.json"])).projects.length, 5);
-    assert.equal(names.filter((n) => n.startsWith("RC desk arm")).length, 5, "four log photos and the leftovers");
+    assert.equal(names.filter((n) => n.startsWith("RC desk arm")).length, 6, "five log photos and the leftovers");
   });
 
   await step("stop sharing and delete a project", async () => {

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AddLink, Dock, Header } from "@/components/header";
+import { Dock, Header } from "@/components/header";
 import { Library } from "@/components/library";
 import { FirstSteps } from "@/components/first-steps";
 import { getFirstSteps, getLibrary } from "@/lib/data";
@@ -22,7 +22,7 @@ export default async function Home() {
         {first && <FirstSteps {...first} />}
         <Library tiles={tiles} startAsList={jar.get("view")?.value === "list"} year={dayOf(new Date()).slice(0, 4)} />
       </main>
-      <Dock at="projects"><AddLink /></Dock>
+      <Dock at="projects" />
     </>
   );
 }

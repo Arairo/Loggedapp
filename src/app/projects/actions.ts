@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { all, getMe } from "@/lib/data";
 import { NEXT, safeNext } from "@/lib/next";
-import { sharedPath, sharedPaths, smallPath } from "@/lib/paths";
+import { photoFiles, sharedPath, sharedPaths } from "@/lib/paths";
 import { must, serverClient } from "@/lib/supabase/server";
 import type { Entry, Kind, Media, SharedProject, Size, Status, Step } from "@/lib/types";
 
@@ -115,7 +115,8 @@ export async function useAsCover(project: string, photo: string) {
   return change(project, (db) => db.from("projects").update({ cover_media_id: photo, cover_chosen: true }).eq("id", project));
 }
 
-export type NewEntry = { body: string; day: string; kind: Kind; solves: string | null; onlyMe: boolean; start: boolean; photos: { path: string; width: number; height: number }[] };
+export type NewPhoto = { path: string; width: number; height: number };
+export type NewEntry = { body: string; day: string; kind: Kind; solves: string | null; onlyMe: boolean; start: boolean; photos: NewPhoto[] };
 
 // The photos are already in storage. This saves the entry and its photos together, or not at all.
 export async function addEntry(project: string, e: NewEntry): Promise<{ id: string } | { error: string }> {
@@ -140,13 +141,77 @@ export async function saveEntry(project: string, entry: string, body: string, ha
 export async function deleteEntry(project: string, entry: string): Promise<Result> {
   const db = await serverClient();
   const photos = must(await db.from("media").select("path").eq("entry_id", entry)) as Pick<Media, "path">[];
-  const failed = await removeFiles(db, "project-photos", photos.flatMap((p) => [p.path, smallPath(p.path)]));
+  const failed = await removeFiles(db, "project-photos", photos.flatMap((p) => photoFiles(p.path)));
   if (failed) return `Not deleted. ${failed}`;
   const { data, error } = await db.from("entries").delete().eq("id", entry).eq("project_id", project).select("id");
   if (error) return `Not deleted. ${error.message}`;
   if (!data.length) return "Not deleted. Only the person who wrote it, or the project's owner, can do that.";
+  await keepCover(db, project);
   revalidatePath("/", "layout");
   return null;
+}
+
+/** When the cover photo is gone, the newest photo everyone can see takes over, as if you had never chosen one. */
+async function keepCover(db: SupabaseClient, project: string) {
+  const [p] = must(await db.from("projects").select("cover_media_id").eq("id", project)) as { cover_media_id: string | null }[];
+  if (!p || p.cover_media_id) return;
+  const entries = (must(await db.from("entries").select("*").eq("project_id", project).order("happened_on", { ascending: false }).order("created_at", { ascending: false })) as Entry[]).filter((e) => !e.is_private);
+  const media = must(await db.from("media").select("*").eq("project_id", project).order("position")) as Media[];
+  const newest = entries.map((e) => media.findLast((m) => m.entry_id === e.id)).find(Boolean);
+  await db.from("projects").update({ cover_media_id: newest?.id ?? null, cover_chosen: false }).eq("id", project);
+}
+
+const NOT_YOURS = "Only the person who wrote an entry can change its photos.";
+
+/** Adds photos to an entry you wrote. They are already in storage. */
+export async function addPhotos(project: string, entry: string, photos: NewPhoto[]): Promise<Result> {
+  const db = await serverClient();
+  const there = must(await db.from("media").select("position").eq("entry_id", entry)) as Pick<Media, "position">[];
+  if (there.length + photos.length > 15) return "Not saved. An entry can hold 15 photos.";
+  const start = Math.max(0, ...there.map((m) => m.position));
+  const { data, error } = await db.from("media").insert(photos.map((p, i) => ({ project_id: project, entry_id: entry, ...p, position: start + i + 1 }))).select("id");
+  if (error || !data.length) return `Not saved. ${error?.code === "42501" ? NOT_YOURS : error?.message ?? NOT_YOURS}`;
+  await keepCover(db, project);
+  revalidatePath("/", "layout");
+  return null;
+}
+
+/** Puts a new photo exactly where the old one was, and keeps it as the cover if the old one was. */
+export async function replacePhoto(project: string, old: string, photo: NewPhoto): Promise<Result> {
+  const db = await serverClient();
+  const [row] = must(await db.from("media").select("*").eq("id", old).eq("project_id", project)) as Media[];
+  if (!row) return "Not replaced. That photo is gone.";
+  const { data, error } = await db.from("media").insert({ project_id: project, entry_id: row.entry_id, ...photo, position: row.position }).select("id");
+  if (error || !data.length) return `Not replaced. ${error?.code === "42501" ? NOT_YOURS : error?.message ?? NOT_YOURS}`;
+  const cover = await db.from("projects").update({ cover_media_id: data[0].id }).eq("id", project).eq("cover_media_id", old);
+  if (cover.error) return `Not replaced. ${cover.error.message}`;
+  const failed = (await removeFiles(db, "project-photos", photoFiles(row.path))) ?? (await db.from("media").delete().eq("id", old)).error?.message;
+  revalidatePath("/", "layout");
+  return failed ? "The new photo is in, but the old one couldn't be removed. Remove it below." : null;
+}
+
+export async function removePhoto(project: string, photo: string): Promise<Result> {
+  const db = await serverClient();
+  const [row] = must(await db.from("media").select("*").eq("id", photo).eq("project_id", project)) as Media[];
+  if (!row) return "That photo is already gone.";
+  const [entry] = must(await db.from("entries").select("*").eq("id", row.entry_id)) as Entry[];
+  const rest = must(await db.from("media").select("id").eq("entry_id", row.entry_id)) as Pick<Media, "id">[];
+  if (!entry?.body && rest.length === 1) return "This photo is all the entry has. Replace it, or delete the entry.";
+  const failed = await removeFiles(db, "project-photos", photoFiles(row.path));
+  if (failed) return `Not removed. ${failed}`;
+  const { data, error } = await db.from("media").delete().eq("id", photo).select("id");
+  if (error || !data.length) return `Not removed. ${error?.message ?? NOT_YOURS}`;
+  await keepCover(db, project);
+  revalidatePath("/", "layout");
+  return null;
+}
+
+/** A new photo picked straight for the cover. It goes in the log too, on the day it was taken, so nothing lives outside the log. */
+export async function addCover(project: string, photo: NewPhoto, day: string): Promise<Result> {
+  const saved = await addEntry(project, { body: "", day, kind: "update", solves: null, onlyMe: false, start: false, photos: [photo] });
+  if ("error" in saved) return `Not saved. ${saved.error}`;
+  const [row] = must(await (await serverClient()).from("media").select("id").eq("entry_id", saved.id)) as Pick<Media, "id">[];
+  return useAsCover(project, row.id);
 }
 
 export async function undoEntries(project: string, entries: string[]): Promise<Result> {
@@ -174,7 +239,7 @@ export async function saveLeftovers(project: string, leftovers: string, path: st
   const [before] = must(await db.from("projects").select("leftovers_path").eq("id", project)) as { leftovers_path: string | null }[];
   const problem = await change(project, (d) => d.from("projects").update({ leftovers: leftovers.trim(), leftovers_path: path }).eq("id", project));
   const old = before?.leftovers_path;
-  if (!problem && old && old !== path) await removeFiles(db, "project-photos", [old, smallPath(old)]);
+  if (!problem && old && old !== path) await removeFiles(db, "project-photos", photoFiles(old));
   return problem;
 }
 
@@ -231,7 +296,7 @@ async function deleteFiles(db: SupabaseClient, project: string) {
   const photos = must(await db.from("media").select("path").eq("project_id", project)) as Pick<Media, "path">[];
   const paths = [...photos.map((p) => p.path), ...(row.leftovers_path ? [row.leftovers_path] : [])];
   return (row.shared && (await removeFiles(db, "shared-photos", sharedPaths(project, row.shared)))) ||
-    (await removeFiles(db, "project-photos", paths.flatMap((p) => [p, smallPath(p)])));
+    (await removeFiles(db, "project-photos", paths.flatMap(photoFiles)));
 }
 
 /** Deletes one at a time and stops at the first problem, so the message can say exactly what is left. */

@@ -6,6 +6,7 @@ const paths = {
   pictures: "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 16l4.500-4.500 4 4 2.500-2.500 5 5M15.500 8.500h.01",
   lock: "M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3",
   home: "M4 4h9v9H4zM17 4h3v5h-3zM17 13h3v7h-3zM4 17h9v3H4z", theme: "", list: "M4 6h16M4 12h16M4 18h16", panel: "M5.500 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM9.500 5v14",
+  add: "M12 8v8M8 12h8M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0z",
   more: "M6 12h.01M12 12h.01M18 12h.01", check: "M5 12.500l4.500 4.500L19 7.500",
 };
 export function Icon({ name, size = 24, width = 2, className = "" }: { name: keyof typeof paths; size?: number; width?: number; className?: string }) {

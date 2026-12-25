@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AddLink, Dock } from "@/components/header";
+import { Dock } from "@/components/header";
 import { Leftovers } from "@/components/leftovers";
 import { Links, Parts } from "@/components/parts";
 import { ProjectBar, ProjectHead } from "@/components/project-top";
@@ -28,7 +28,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <Links project={id} links={links} />
         </div>
       </main>
-      <Dock><AddLink project={id} /></Dock>
+      <Dock project={id} />
     </>
   );
 }

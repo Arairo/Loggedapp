@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AddLink, Dock } from "@/components/header";
+import { Dock } from "@/components/header";
 import { PlanText, Steps } from "@/components/plan";
 import { ProjectBar, ProjectHead } from "@/components/project-top";
 import { getProject } from "@/lib/data";
@@ -23,7 +23,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <Steps project={id} steps={steps} next={p.next_step} team={loaded.team} />
         <PlanText project={id} field="plan" title="Notes" value={p.plan} max={20000} empty="Sizes, wiring, anything you'd hate to work out twice." />
       </main>
-      <Dock><AddLink project={id} /></Dock>
+      <Dock project={id} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { deleteEntry, saveEntry, useAsCover, type Result } from "@/app/projects/actions";
+import { addPhotos, deleteEntry, removePhoto, replacePhoto, saveEntry, useAsCover, type Result } from "@/app/projects/actions";
 import { showLong } from "@/lib/dates";
 import { photoSizes, photoUrl } from "@/lib/paths";
 import type { LogEntry, Team } from "@/lib/types";
@@ -9,6 +9,7 @@ import { Ago } from "./ago";
 import { ConfirmButton } from "./confirm-button";
 import { Icon } from "./icons";
 import { useLastSeen } from "./seen";
+import { PickPhoto } from "./pick-photo";
 import { Sheet } from "./sheet";
 
 export function Log({ project, entries, cover, started, team }: { project: string; entries: LogEntry[]; cover: string | null; started: string | null; team: Team }) {
@@ -83,18 +84,24 @@ function EntrySheet({ project, entry: e, cover, own, writer, together, onClose }
         <label className="flex min-h-12 items-center justify-between gap-4 leading-tight"><span><span className="block font-semibold">Only me</span><span className="small">{together ? "Hidden from your team and from the shared page" : "Never shows on a shared page"}</span></span><input type="checkbox" className="size-6 accent-mat" checked={onlyMe} onChange={(x) => setOnlyMe(x.target.checked)} /></label>
         <button className="btn btn-main btn-big" disabled={busy}>{busy ? "Saving" : "Save"}</button>
       </form>}
+      {(e.photos.length > 0 || own) && <h3 className="mt-6 text-lg">Photos</h3>}
       {e.photos.length > 0 && (
-        <ul className="mt-5 grid grid-cols-3 gap-2">
+        <ul className="rows mt-2">
           {e.photos.map((p, i) => (
-            <li key={p.id}>
-              <img {...photoSizes(p.path)} sizes="130px" alt={`Photo ${i + 1}`} className="photo" />
-              {p.id === cover ? <span className="small flex min-h-12 items-center">Cover photo</span> : <button className="act !text-base" disabled={busy} onClick={() => run(() => useAsCover(project, p.id))}>Use as cover</button>}
+            <li key={p.id} className="flex items-center gap-3.5 py-2.5">
+              <img {...photoSizes(p.path)} sizes="96px" alt={`Photo ${i + 1}`} className="photo thumb !w-24 flex-none" />
+              <div className="flex min-w-0 flex-1 flex-wrap gap-x-5">
+                {p.id === cover ? <span className="small flex min-h-12 items-center">Cover photo</span> : !e.is_private && <button type="button" className="act" disabled={busy} onClick={() => run(() => useAsCover(project, p.id))}>Use as cover</button>}
+                {own && <PickPhoto project={project} disabled={busy} onError={setError} className="act" save={([photo]) => replacePhoto(project, p.id, photo)}>Replace<span className="sr-only"> photo {i + 1}</span></PickPhoto>}
+                {own && <ConfirmButton label="Remove" question="Remove this photo? This can't be undone." action={() => removePhoto(project, p.id)} />}
+              </div>
             </li>
           ))}
         </ul>
       )}
+      {own && e.photos.length < 15 && <PickPhoto many project={project} disabled={busy} onError={setError} className="btn mt-3 w-full" save={(photos) => addPhotos(project, e.id, photos)}><Icon name="pictures" size={20} />Add photos</PickPhoto>}
+      {error && <p role="alert" className="mt-3 font-semibold text-fault">{error}</p>}
       <div className="mt-2"><ConfirmButton label="Delete entry" question="Delete this entry and its photos? This can't be undone." action={() => deleteEntry(project, e.id)} /></div>
-      {error && <p role="alert" className="font-semibold text-fault">{error}</p>}
     </Sheet>
   );
 }

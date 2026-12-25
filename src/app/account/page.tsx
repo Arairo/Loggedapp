@@ -4,7 +4,7 @@ import { signOut, stopSharing } from "../projects/actions";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DeleteAccount } from "@/components/delete-account";
 import { DownloadAll } from "@/components/download-all";
-import { AddLink, Dock, Header } from "@/components/header";
+import { Dock, Header } from "@/components/header";
 import { Profile } from "@/components/profile";
 import { ThemeChoice } from "@/components/theme";
 import { getMe } from "@/lib/data";
@@ -62,7 +62,7 @@ export default async function Page() {
           <DeleteAccount joined={joined} />
         </div>
       </main>
-      <Dock><AddLink /></Dock>
+      <Dock />
     </>
   );
 }
