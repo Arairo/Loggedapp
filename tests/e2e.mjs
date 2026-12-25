@@ -24,7 +24,7 @@ const newPage = async (options) => {
   const page = await (await browser.newContext(options)).newPage();
   page.setDefaultTimeout(10_000);
   page.on("pageerror", (e) => faults.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error" && !/status of (503|404|403|400)/.test(m.text())) faults.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !/status of (503|404|403|400)|ERR_INTERNET_DISCONNECTED/.test(m.text())) faults.push(m.text()); });
   return page;
 };
 const signIn = async (page, email) => {
@@ -41,7 +41,7 @@ const signIn = async (page, email) => {
 };
 /** Types the sentence the sheet asks for, after checking a wrong one does nothing. */
 const confirmDelete = async (page, button) => {
-  const sheet = page.getByRole("dialog"), press = sheet.getByRole("button", { name: button });
+  const sheet = page.getByRole("dialog").last(), press = sheet.getByRole("button", { name: button });
   const words = await sheet.locator("label b").innerText(), box = sheet.getByRole("textbox");
   await box.fill("yes");
   assert.ok(await press.isDisabled(), "a wrong sentence doesn't delete");
@@ -234,7 +234,8 @@ try {
     const sheetOf = async (id) => {
       const entry = (await q(`select entry_id e from media where project_id = $1 and id = '${id}'`))[0].e;
       await page.locator(`#entry-${entry}`).getByRole("button", { name: /Change entry/ }).click();
-      return page.getByRole("dialog", { name: "Change entry" });
+      await page.getByRole("dialog", { name: "Change entry" }).getByRole("button", { name: /^Photos/ }).click();
+      return page.getByRole("dialog", { name: "Photos and videos" });
     };
     let sheet = await sheetOf(chosen);
     await shot("42-entry-photos", false);
@@ -250,19 +251,21 @@ try {
     await sheet.getByLabel("Add photos").setInputFiles(fixtures[3]);
     await page.waitForFunction((n) => document.querySelectorAll("dialog li").length > n, await sheet.getByRole("listitem").count()).catch(() => {});
     assert.equal(stored(), before.files + 2);
+    await sheet.getByText("Saved", { exact: true }).first().waitFor();
+    await shot("42-entry-photos-saved", false);
     await row.getByRole("button", { name: "Remove" }).click();
     await row.getByRole("button", { name: "Remove" }).click();
     for (let i = 0; i < 50 && stored() !== before.files; i++) await page.waitForTimeout(100);
     assert.equal(stored(), before.files);
     const after = await coverNow();
     assert.ok(after && after !== swapped, "a cover is never lost while there are photos");
-    await sheet.getByRole("button", { name: "Close" }).click();
+    await sheet.getByRole("button", { name: "Done" }).click();
     // A brand new cover also lands in the log.
     const count = await entries.count();
     await page.getByRole("button", { name: "Change cover" }).click();
     await page.getByLabel("Add a new photo").setInputFiles(fixtures[3]);
     await page.getByRole("dialog").waitFor({ state: "detached" });
-    assert.equal(await entries.count(), count + 1);
+    await page.waitForFunction((n) => document.querySelectorAll("[id^=entry-]").length === n, count + 1);
     // The big middle spot is the way home, wherever you are.
     await page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Projects" }).click();
     await page.waitForURL(base + "/");
@@ -358,10 +361,14 @@ try {
     await page.getByRole("dialog").waitFor({ state: "detached" });
     await shot("12-parts");
 
-    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
     await page.getByLabel(/What I did/).fill("Design, printing and code.");
+    await page.waitForTimeout(300);
+    await shot("44-edit", false);
     await save();
-    await page.waitForURL(`${base}/projects/${project}`);
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await page.getByRole("status").filter({ hasText: "Saved" }).first().waitFor({ state: "attached" });
+    assert.equal(page.url(), `${base}/projects/${project}/parts`, "you stay where you were");
   });
 
   const visitor = await newPage({ viewport: { width: 1280, height: 900 } });
@@ -397,10 +404,11 @@ try {
   });
 
   await step("later edits stay private until the shared page is updated", async () => {
-    await go(`/projects/${project}/edit`);
+    await go(`/projects/${project}`);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
     await page.getByLabel("What it should do").fill("A desk arm that can hold a full mug.");
     await save();
-    await page.waitForURL(`${base}/projects/${project}`);
+    await page.getByRole("dialog").waitFor({ state: "detached" });
     await visitor.reload();
     assert.equal(await visitor.getByText("Pick small things").count(), 1);
     await page.getByRole("button", { name: "Share", exact: true }).click();
@@ -413,7 +421,7 @@ try {
   await step("another student can't open the project or its photos", async () => {
     const other = await newPage({});
     await signIn(other, "other@example.com");
-    for (const path of ["", "/plan", "/parts", "/edit", "/preview"]) {
+    for (const path of ["", "/plan", "/parts", "/preview"]) {
       await other.goto(`${base}/projects/${project}${path}`);
       await other.getByText("Nothing at this address").waitFor();
     }
@@ -494,8 +502,6 @@ try {
     await mate.getByText("Frame is welded.").waitFor();
     assert.equal(await mate.getByText("private worry").count(), 0);
     for (const name of ["Share", "Edit"]) assert.equal(await mate.getByRole("button", { name, exact: true }).or(mate.getByRole("link", { name, exact: true })).count(), 0);
-    await mate.goto(`${at}/edit`);
-    assert.equal(mate.url(), at);
 
     // The hidden photo is refused by its exact address.
     const hidden = (await local.db.query("select m.path from media m join entries e on e.id = m.entry_id where e.is_private and e.project_id = $1", [id])).rows[0].path;
@@ -571,7 +577,8 @@ try {
     assert.equal((await local.db.query("select count(*)::int n from storage.objects where name like $1", [hidden.slice(0, -4) + "%"])).rows[0].n, 0, "their Only me photo is gone");
     await mate.goto(link);
     await mate.getByText("This invite doesn\u2019t work").waitFor(); // handing over stops old links
-    await mate.goto(`${at}/edit`);
+    await mate.goto(at);
+    await mate.getByRole("button", { name: "Edit", exact: true }).click();
     await mate.getByRole("button", { name: "Delete project" }).click();
     await confirmDelete(mate, "Delete project");
     await mate.waitForURL(base + "/");
@@ -605,7 +612,7 @@ try {
     await page.getByRole("button", { name: "Remove photo" }).nth(1).waitFor();
     await save();
     await page.getByRole("button", { name: "Done", exact: true }).click();
-    await page.getByRole("button", { name: /Finished/ }).waitFor();
+    await page.getByRole("button", { name: /Stage.*Done/ }).waitFor();
   });
 
   await step("the phone shows one group at a time, and home is always one tap away", async () => {
@@ -624,18 +631,115 @@ try {
     await page.waitForURL(base + "/");
   });
 
-  await step("change a block's size without calling it new work", async () => {
-    const row = async () => (await local.db.query("select size, updated_at from projects where title = 'RC desk arm'")).rows[0];
-    const before = await row();
-    await page.getByRole("button", { name: "Change sizes" }).click();
-    await page.getByRole("group", { name: "Size of RC desk arm" }).getByRole("button", { name: "Medium" }).click();
-    await page.locator(".block-M", { hasText: "RC desk arm" }).waitFor();
-    for (let i = 0; (await row()).size !== "M"; i++) { assert.ok(i < 40); await page.waitForTimeout(100); }
-    assert.deepEqual((await row()).updated_at, before.updated_at);
-    await page.getByRole("button", { name: "Done changing sizes" }).click();
+  await step("the last project you touched is the big one, and a list is one tap away", async () => {
+    assert.equal(await page.locator(".block-L").count(), 1);
+    assert.equal(await page.getByRole("button", { name: "Change sizes" }).count(), 0);
     await page.getByRole("button", { name: "Show as a list" }).click();
     await page.reload();
     await page.getByRole("button", { name: "Show as blocks" }).click();
+  });
+
+  await step("a lost signal never loses your words, and Saved is only said when it's true", async () => {
+    const offline = (off) => page.context().setOffline(off);
+    const sheet = page.getByRole("dialog");
+    const kept = async (sql) => (await local.db.query(sql, [project])).rows[0].v;
+    const savedAt = (name) => page.getByRole("region", { name }).or(page.locator("section", { has: page.getByRole("heading", { name, exact: true }) })).getByRole("status").filter({ hasText: "Saved" });
+    await go(`/projects/${project}/plan`);
+    // Typed words
+    await page.getByRole("button", { name: /Notes$/ }).click();
+    const notes = page.getByRole("textbox", { name: "Notes" });
+    await notes.fill("The servo needs its own 5 V line.");
+    await offline(true);
+    await save();
+    await sheet.getByText("Not saved yet. Check your connection and try again.").waitFor();
+    await page.waitForTimeout(200);
+    await shot("45-not-saved", false);
+    assert.equal(await notes.inputValue(), "The servo needs its own 5 V line.");
+    assert.equal(await savedAt("Notes").count(), 0);
+    // Closing asks first, and keeps the words if you change your mind.
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await sheet.getByText("It isn\u2019t saved yet.").waitFor();
+    await shot("46-keep", false);
+    await sheet.getByRole("button", { name: "Keep editing" }).click();
+    assert.equal(await notes.inputValue(), "The servo needs its own 5 V line.");
+    await offline(false);
+    await sheet.getByRole("button", { name: "Try again" }).click();
+    await sheet.waitFor({ state: "detached" });
+    await savedAt("Notes").waitFor({ state: "attached" });
+    await shot("47-saved", false);
+    assert.equal(await kept("select plan v from projects where id = $1"), "The servo needs its own 5 V line.");
+    // A tick
+    const tick = page.getByRole("checkbox").last(), was = await tick.getAttribute("aria-checked");
+    await offline(true);
+    await tick.click();
+    await page.getByRole("button", { name: "Try again" }).waitFor();
+    assert.equal(await tick.getAttribute("aria-checked"), was, "the tick goes back, because it wasn't kept");
+    await offline(false);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await savedAt("Steps").waitFor({ state: "attached" });
+    assert.notEqual(await tick.getAttribute("aria-checked"), was);
+    await tick.click();
+    await page.waitForFunction((v) => [...document.querySelectorAll("[role=checkbox]")].at(-1).ariaChecked === v, was);
+    // The next step, a new project and a deletion, all with no signal
+    await go("/projects/new");
+    await page.getByLabel("What are you building?").fill("Tide clock");
+    await offline(true);
+    await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByText("What you wrote is still here.").waitFor();
+    assert.equal(await page.getByLabel("What are you building?").inputValue(), "Tide clock");
+    await offline(false);
+    await go(`/projects/${project}/parts`);
+    await page.getByRole("button", { name: "Change link Code" }).click();
+    await sheet.getByRole("button", { name: "Remove link" }).click();
+    await offline(true);
+    await sheet.getByRole("button", { name: "Remove link" }).click();
+    await sheet.getByText(/didn't go through/).waitFor();
+    await offline(false);
+    await sheet.getByRole("button", { name: "Keep it" }).click();
+    await sheet.getByRole("button", { name: "Close" }).click(); // nothing typed, so nothing to ask
+    await sheet.waitFor({ state: "detached" });
+    // Something a teammate or another tab already removed is not "Saved".
+    await page.getByRole("button", { name: "Change link Code" }).click();
+    const gone = (await local.db.query("delete from links where project_id = $1 returning label, url", [project])).rows[0];
+    await sheet.getByLabel("Name", { exact: true }).fill("Codes");
+    await sheet.getByRole("button", { name: "Save link" }).click();
+    await sheet.getByText(/changed or removed somewhere else/).waitFor();
+    await local.db.query("insert into links (project_id, label, url) values ($1, $2, $3)", [project, gone.label, gone.url]);
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await sheet.getByRole("button", { name: "Throw it away" }).click();
+    await sheet.waitFor({ state: "detached" });
+  });
+
+  await step("an unfinished note and its photos wait in their own project", async () => {
+    await go("/");
+    await page.getByRole("link", { name: /RC desk arm/ }).first().click();
+    await page.getByRole("heading", { name: "RC desk arm" }).waitFor();
+    const add = () => page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Add to log" }).click();
+    await add();
+    await page.getByLabel("What happened?").fill("Half a thought");
+    await page.getByLabel("Choose photos").setInputFiles(fixtures[0]);
+    await page.getByRole("button", { name: "Remove photo" }).waitFor();
+    await page.goBack(); // the phone's Back button, by accident
+    await page.getByRole("heading", { name: "RC desk arm" }).waitFor();
+    await add();
+    await page.getByRole("button", { name: "Remove photo" }).waitFor();
+    assert.equal(await page.getByLabel("What happened?").inputValue(), "Half a thought");
+    // Another project doesn't get this one's words.
+    const other = (await local.db.query("select id from projects where title = 'Survey drone'")).rows[0].id;
+    await go(`/add?project=${other}`);
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByLabel("What happened?").inputValue(), "");
+    // Picked the wrong project? The words go with you.
+    await go(`/add?project=${project}`);
+    await page.waitForFunction(() => document.querySelector("textarea").value === "Half a thought");
+    await page.getByRole("button", { name: "Change project" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /Survey drone/ }).click();
+    assert.equal(await page.getByLabel("What happened?").inputValue(), "Half a thought");
+    await page.getByLabel("What happened?").fill("");
+    await go(`/add?project=${project}`);
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByLabel("What happened?").inputValue(), "");
+    await go("/");
   });
 
   await step("dark mode is kept, and the laptop side list can be hidden", async () => {
@@ -739,7 +843,8 @@ try {
     await visitor.getByText("Nothing at this address").waitFor();
     assert.equal((await fetch(photo)).status, 404);
     assert.equal((await fetch(film)).status, 404);
-    await go(`/projects/${project}/edit`);
+    await go(`/projects/${project}`);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
     await page.getByRole("button", { name: "Delete project" }).click();
     await page.getByText("I want to delete RC desk arm", { exact: true }).waitFor();
     await confirmDelete(page, "Delete project");

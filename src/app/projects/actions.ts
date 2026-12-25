@@ -9,15 +9,24 @@ import { all, getMe } from "@/lib/data";
 import { NEXT, safeNext } from "@/lib/next";
 import { clipPath, photoFiles, sharedPath, sharedPaths } from "@/lib/paths";
 import { must, serverClient } from "@/lib/supabase/server";
-import type { Entry, Kind, Media, SharedProject, Size, Status, Step } from "@/lib/types";
+import type { Entry, Kind, Media, SharedProject, Status, Step } from "@/lib/types";
 
 export type Result = string | null; // a message when something went wrong
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 const webAddress = (value: string) => (!value || /^https?:\/\//i.test(value) ? value : `https://${value}`);
 
-async function change(project: string, work: (db: SupabaseClient) => PromiseLike<{ error: { message: string } | null }>): Promise<Result> {
-  const { error } = await work(await serverClient());
+/** Rows must be asked for with .select("id"): a change that a rule blocks, or to something already gone, touches none and gives no error. */
+async function change(work: (db: SupabaseClient) => PromiseLike<{ data: { id: string }[] | null; error: { message: string } | null }>): Promise<Result> {
+  const { data, error } = await work(await serverClient());
+  if (error) return `Not saved. ${error.message}`;
+  if (!data?.length) return "Not saved. It was changed or removed somewhere else. Reload the page to see it as it is now.";
+  revalidatePath("/", "layout");
+  return null;
+}
+
+async function ask(name: string, given: Record<string, string>): Promise<Result> {
+  const { error } = await (await serverClient()).rpc(name, given);
   if (error) return `Not saved. ${error.message}`;
   revalidatePath("/", "layout");
   return null;
@@ -31,7 +40,7 @@ async function removeFiles(db: SupabaseClient, bucket: string, paths: string[]) 
   return null;
 }
 
-export async function createProject(_: Result, form: FormData): Promise<Result> {
+export async function createProject(form: FormData): Promise<Result> {
   const db = await serverClient();
   const title = text(form, "title");
   if (!title) return "Give it a name first. You can change it later.";
@@ -48,7 +57,7 @@ const editable = ["title", "summary", "my_part", "team_part"] as const;
 export async function saveDetails(project: string, form: FormData): Promise<Result> {
   if (!text(form, "title")) return "A project needs a name.";
   const values = Object.fromEntries(editable.filter((f) => form.has(f)).map((f) => [f, text(form, f)]));
-  return change(project, (db) => db.from("projects").update(values).eq("id", project));
+  return change((db) => db.from("projects").update(values).eq("id", project).select("id"));
 }
 
 /** `before` is what the words were when you opened them, so two people can't write over each other. */
@@ -56,7 +65,7 @@ export async function savePlan(project: string, field: "summary" | "plan", value
   if (field !== "summary" && field !== "plan") return "Not saved.";
   const [now] = must(await (await serverClient()).from("projects").select("summary,plan").eq("id", project)) as Record<"summary" | "plan", string>[];
   if (now && now[field] !== before && now[field] !== value.trim()) return "Not saved. A teammate changed this while you were writing. Copy your words, close this, then open it again to see theirs.";
-  return change(project, (db) => db.from("projects").update({ [field]: value.trim() }).eq("id", project));
+  return change((db) => db.from("projects").update({ [field]: value.trim() }).eq("id", project).select("id"));
 }
 
 // The next step is always one of the plan's steps, so the plan fills itself in as you go.
@@ -74,18 +83,18 @@ export async function setNext(project: string, value: string, reword = ""): Prom
       if (error) return `Not saved. ${error.message}`;
     }
   }
-  return change(project, (d) => d.from("projects").update({ next_step: next }).eq("id", project));
+  return change((d) => d.from("projects").update({ next_step: next }).eq("id", project).select("id"));
 }
 
 export async function finishNext(project: string, name: string): Promise<Result> {
   const db = await serverClient();
   const { error } = await db.from("steps").update({ done: true }).eq("project_id", project).eq("name", name);
   if (error) return `Not saved. ${error.message}`;
-  return change(project, (d) => d.from("projects").update({ next_step: "" }).eq("id", project));
+  return change((d) => d.from("projects").update({ next_step: "" }).eq("id", project).select("id"));
 }
 
 export async function addStep(project: string, form: FormData): Promise<Result> {
-  return change(project, (db) => db.from("steps").insert({ project_id: project, name: text(form, "name") }));
+  return change((db) => db.from("steps").insert({ project_id: project, name: text(form, "name") }).select("id"));
 }
 
 export async function tickStep(project: string, step: string, done: boolean): Promise<Result> {
@@ -94,25 +103,15 @@ export async function tickStep(project: string, step: string, done: boolean): Pr
   if (!row) return "Not saved. That step is gone.";
   const [{ next_step }] = must(await db.from("projects").select("next_step").eq("id", project)) as { next_step: string }[];
   if (done && next_step === row.name) return finishNext(project, row.name);
-  return change(project, (d) => d.from("steps").update({ done }).eq("id", step));
+  return change((d) => d.from("steps").update({ done }).eq("id", step).select("id"));
 }
 
 export async function saveStatus(project: string, status: Status) {
-  return change(project, (db) => db.from("projects").update({ status }).eq("id", project));
-}
-
-// Your own project keeps its size itself. In a teammate's project it's kept with your place in the team.
-export async function saveSize(project: string, size: Size): Promise<Result> {
-  const me = await getMe();
-  const { error, data } = await (await serverClient()).from("projects").update({ size }).eq("id", project).eq("owner_id", me).select("id");
-  if (!error && !data.length) return change(project, (db) => db.from("project_members").update({ size }).eq("project_id", project).eq("user_id", me));
-  if (error) return `Not saved. ${error.message}`;
-  revalidatePath("/", "layout");
-  return null;
+  return change((db) => db.from("projects").update({ status }).eq("id", project).select("id"));
 }
 
 export async function useAsCover(project: string, photo: string) {
-  return change(project, (db) => db.from("projects").update({ cover_media_id: photo, cover_chosen: true }).eq("id", project));
+  return change((db) => db.from("projects").update({ cover_media_id: photo, cover_chosen: true }).eq("id", project).select("id"));
 }
 
 /** `seconds` is only there for a video. */
@@ -132,7 +131,9 @@ export async function addEntry(project: string, e: NewEntry): Promise<{ id: stri
 }
 
 export async function saveEntry(project: string, entry: string, body: string, happened_on: string, is_private: boolean): Promise<Result> {
-  const { data, error } = await (await serverClient()).from("entries").update({ body: body.trim(), happened_on, is_private }).eq("id", entry).eq("project_id", project).select("id");
+  const db = await serverClient();
+  if (!body.trim() && !must(await db.from("media").select("id").eq("entry_id", entry).limit(1)).length) return "Write a few words, or add a photo first. To remove the entry, delete it instead.";
+  const { data, error } = await db.from("entries").update({ body: body.trim(), happened_on, is_private }).eq("id", entry).eq("project_id", project).select("id");
   if (error) return `Not saved. ${error.message}`;
   if (!data.length) return "Not saved. Only the person who wrote an entry can change it.";
   revalidatePath("/", "layout");
@@ -228,18 +229,18 @@ export async function savePart(project: string, id: string | null, form: FormDat
   const quantity = Math.trunc(Number(text(form, "quantity") || 1));
   if (!(quantity >= 1 && quantity <= 9999)) return "How many? Use a number from 1 to 9999.";
   const row = { name: text(form, "name"), note: text(form, "note"), url: webAddress(text(form, "url")) || null, quantity, have: text(form, "have") !== "no" };
-  return change(project, (db) => id ? db.from("parts").update(row).eq("id", id) : db.from("parts").insert({ project_id: project, ...row }));
+  return change((db) => id ? db.from("parts").update(row).eq("id", id).select("id") : db.from("parts").insert({ project_id: project, ...row }).select("id"));
 }
 
 export async function saveLink(project: string, id: string | null, form: FormData): Promise<Result> {
   const row = { label: text(form, "name"), url: webAddress(text(form, "url")) };
-  return change(project, (db) => id ? db.from("links").update(row).eq("id", id) : db.from("links").insert({ project_id: project, ...row }));
+  return change((db) => id ? db.from("links").update(row).eq("id", id).select("id") : db.from("links").insert({ project_id: project, ...row }).select("id"));
 }
 
 export async function saveLeftovers(project: string, leftovers: string, path: string | null): Promise<Result> {
   const db = await serverClient();
   const [before] = must(await db.from("projects").select("leftovers_path").eq("id", project)) as { leftovers_path: string | null }[];
-  const problem = await change(project, (d) => d.from("projects").update({ leftovers: leftovers.trim(), leftovers_path: path }).eq("id", project));
+  const problem = await change((d) => d.from("projects").update({ leftovers: leftovers.trim(), leftovers_path: path }).eq("id", project).select("id"));
   const old = before?.leftovers_path;
   if (!problem && old && old !== path) await removeFiles(db, "project-photos", photoFiles(old));
   return problem;
@@ -247,7 +248,7 @@ export async function saveLeftovers(project: string, leftovers: string, path: st
 
 export async function removeItem(project: string, table: "parts" | "links" | "steps", id: string): Promise<Result> {
   if (!["parts", "links", "steps"].includes(table)) return "Not removed.";
-  return change(project, (db) => db.from(table).delete().eq("id", id).eq("project_id", project));
+  return change((db) => db.from(table).delete().eq("id", id).eq("project_id", project).select("id"));
 }
 
 async function currentShare(db: SupabaseClient, project: string) {
@@ -289,7 +290,7 @@ export async function stopSharing(project: string): Promise<Result> {
   // Photos go first. If that fails the page stays listed, so you can try again.
   const failed = before && (await removeFiles(db, "shared-photos", sharedPaths(project, before)));
   if (failed) return `Still shared. ${failed}`;
-  return change(project, (d) => d.rpc("stop_sharing", { p_project: project }));
+  return ask("stop_sharing", { p_project: project });
 }
 
 async function deleteFiles(db: SupabaseClient, project: string) {
@@ -360,9 +361,9 @@ export async function createInvite(project: string): Promise<{ token: string } |
   const { data, error } = await (await serverClient()).rpc("create_invite", { p_project: project });
   return error ? { error: "The link wasn't made. Check your connection and try again." } : { token: data as string };
 }
-export const stopInvites = async (project: string) => change(project, (db) => db.rpc("stop_invites", { p_project: project }));
-export const removeMember = async (project: string, person: string) => change(project, (db) => db.rpc("remove_member", { p_project: project, p_user: person }));
-export const handOver = async (project: string, person: string) => change(project, (db) => db.rpc("hand_over", { p_project: project, p_user: person }));
+export const stopInvites = async (project: string) => ask("stop_invites", { p_project: project });
+export const removeMember = async (project: string, person: string) => ask("remove_member", { p_project: project, p_user: person });
+export const handOver = async (project: string, person: string) => ask("hand_over", { p_project: project, p_user: person });
 
 export async function leaveProject(project: string): Promise<Result> {
   const problem = await removeMember(project, await getMe());
@@ -370,7 +371,7 @@ export async function leaveProject(project: string): Promise<Result> {
   redirect("/");
 }
 
-export async function joinProject(token: string, _: Result, form: FormData): Promise<Result> {
+export async function joinProject(token: string, form: FormData): Promise<Result> {
   const db = await serverClient();
   if (form.has("name")) {
     if (!text(form, "name")) return "Add your name first, so your team knows who wrote what.";
@@ -385,7 +386,7 @@ export async function joinProject(token: string, _: Result, form: FormData): Pro
 
 export async function claimStep(project: string, step: string, claim: boolean): Promise<Result> {
   const claimed_by = claim ? await getMe() : null;
-  return change(project, (db) => db.from("steps").update({ claimed_by }).eq("id", step).eq("project_id", project));
+  return change((db) => db.from("steps").update({ claimed_by }).eq("id", step).eq("project_id", project).select("id"));
 }
 
 export async function saveProfile(form: FormData): Promise<Result> {
@@ -399,7 +400,7 @@ export async function saveProfile(form: FormData): Promise<Result> {
 }
 
 // Skipping saves an empty profile, so the setup page is only ever shown once.
-export async function finishSetup(_: Result, form: FormData): Promise<Result> {
+export async function finishSetup(form: FormData): Promise<Result> {
   const problem = await saveProfile(form);
   if (problem) return problem;
   const jar = await cookies();

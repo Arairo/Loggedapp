@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { addPhotos, deleteEntry, removePhoto, replacePhoto, saveEntry, useAsCover, type Result } from "@/app/projects/actions";
-import { showLong } from "@/lib/dates";
+import { useState } from "react";
+import { addPhotos, deleteEntry, removePhoto, replacePhoto, saveEntry, useAsCover } from "@/app/projects/actions";
+import { showLong, toDay } from "@/lib/dates";
 import { photoSizes, photoUrl } from "@/lib/paths";
 import type { LogEntry, Team } from "@/lib/types";
 import { Ago } from "./ago";
@@ -11,6 +11,7 @@ import { ConfirmButton } from "./confirm-button";
 import { Icon } from "./icons";
 import { useLastSeen } from "./seen";
 import { PickPhoto } from "./pick-photo";
+import { Problem, Saved, saveLabel, told, useSave } from "./saved";
 import { Sheet } from "./sheet";
 
 export function Log({ project, entries, cover, started, team, videos }: { project: string; entries: LogEntry[]; cover: string | null; started: string | null; team: Team; videos: boolean }) {
@@ -34,6 +35,7 @@ export function Log({ project, entries, cover, started, team, videos }: { projec
                 {e.author_id !== team.me && isNew(e.created_at) && <b className="rounded-small bg-mark px-1.5 text-[.9375rem] text-ink">New</b>}
                 {e.kind === "problem" && <b className="text-fault">Went wrong</b>}
                 {e.kind === "fix" && <b className="text-mat">Fixed</b>}
+                <Saved at={`entry-${e.id}`} />
                 {e.is_private && <span className="ml-auto flex items-center gap-1"><Icon name="lock" size={17} />Only me</span>}
                 {(e.author_id === team.me || team.mine) && <button className={`icon -my-3 -mr-3 text-soft ${e.is_private ? "" : "ml-auto"}`} aria-label={`Change entry from ${showLong(e.happened_on)}`} onClick={() => setOpen(e.id)}><Icon name="more" width={3} /></button>}
               </div>
@@ -69,40 +71,71 @@ function Point({ id, last, color, children }: { id?: string; last: boolean; colo
   );
 }
 
-function EntrySheet({ project, entry: e, cover, own, writer, together, videos, onClose }: { project: string; entry: LogEntry; cover: string | null; own: boolean; writer: string; together: boolean; videos: boolean; onClose: () => void }) {
+type SheetProps = { project: string; entry: LogEntry; cover: string | null; own: boolean; writer: string; together: boolean; videos: boolean; onClose: () => void };
+
+/** First what you want to change, so each part can end its own way: words with Save, photos with Done. */
+function EntrySheet(props: SheetProps) {
+  const { project, entry: e, own, writer, videos, onClose } = props;
+  const [part, setPart] = useState<"words" | "photos" | null>(null);
+  if (part === "words") return <WordsSheet key="words" {...props} />;
+  if (part === "photos") return <PhotosSheet key="photos" {...props} />;
+  const pick = (name: string, hint: string, to: "words" | "photos") => (
+    <button type="button" className="flex w-full items-center justify-between gap-4 py-3 leading-tight" onClick={() => setPart(to)}><span><span className="block font-bold">{name}</span><span className="small">{hint}</span></span><Icon name="down" size={20} className="-rotate-90 text-soft" /></button>
+  );
+  return (
+    <Sheet key="which" title={own ? "Change entry" : `${writer}'s entry`} onClose={onClose}>
+      {!own && <p className="mt-1 text-soft">Only the person who wrote it can change the words. As the owner you can use its photos as the cover, or delete it.</p>}
+      {(own || e.photos.length > 0) && (
+        <div className="rows mt-3">
+          {own && pick("Words and date", "And who can see it", "words")}
+          {pick(videos ? "Photos and videos" : "Photos", own ? "Add, replace or remove" : "Use one as the cover", "photos")}
+        </div>
+      )}
+      <div className="mt-3"><ConfirmButton label="Delete entry" question="Delete this entry and its photos? This can't be undone." action={() => deleteEntry(project, e.id)} /></div>
+    </Sheet>
+  );
+}
+
+function WordsSheet({ project, entry: e, together, onClose }: SheetProps) {
   const [body, setBody] = useState(e.body);
   const [day, setDay] = useState(e.happened_on);
   const [onlyMe, setOnlyMe] = useState(e.is_private);
-  const [error, setError] = useState<Result>(null);
-  const [busy, start] = useTransition();
-  const run = (work: () => Promise<Result>, after?: () => void) => start(async () => { const p = await work(); setError(p); if (!p) after?.(); });
+  const save = useSave(`entry-${e.id}`);
   return (
-    <Sheet title={own ? "Change entry" : `${writer}'s entry`} onClose={onClose}>
-      {!own && <p className="mt-1 text-soft">Only the person who wrote it can change the words. As the owner you can use its photos as the cover, or delete it.</p>}
-      {own && <form className="mt-2 grid gap-4" onSubmit={(x) => { x.preventDefault(); run(() => saveEntry(project, e.id, body, day, onlyMe), onClose); }}>
-        <textarea className="field" rows={4} maxLength={5000} aria-label="What happened?" value={body} onChange={(x) => setBody(x.target.value)} />
-        <label className="flex items-center justify-between gap-4 font-semibold">Date<input type="date" className="field !min-h-12 !w-auto !py-2 font-normal" required value={day} onChange={(x) => setDay(x.target.value)} /></label>
+    <Sheet title="Words and date" onClose={onClose}>
+      <form className="mt-2 grid gap-4" onSubmit={(x) => { x.preventDefault(); save.run(() => saveEntry(project, e.id, body, day, onlyMe), onClose); }}>
+        <textarea className="field" rows={5} maxLength={5000} aria-label="What happened?" value={body} onChange={(x) => setBody(x.target.value)} />
+        <label className="flex items-center justify-between gap-4 font-semibold">Date<input type="date" className="field !min-h-12 !w-auto !py-2 font-normal" required max={toDay(new Date())} value={day} onChange={(x) => setDay(x.target.value)} /></label>
         <label className="flex min-h-12 items-center justify-between gap-4 leading-tight"><span><span className="block font-semibold">Only me</span><span className="small">{together ? "Hidden from your team and from the shared page" : "Never shows on a shared page"}</span></span><input type="checkbox" className="size-6 accent-mat" checked={onlyMe} onChange={(x) => setOnlyMe(x.target.checked)} /></label>
-        <button className="btn btn-main btn-big" disabled={busy}>{busy ? "Saving" : "Save"}</button>
-      </form>}
-      {(e.photos.length > 0 || own) && <h3 className="mt-6 text-lg">{videos ? "Photos and videos" : "Photos"}</h3>}
+        <Problem save={save} />
+        <button className="btn btn-main btn-big" disabled={save.busy}>{saveLabel(save)}</button>
+      </form>
+    </Sheet>
+  );
+}
+
+function PhotosSheet({ project, entry: e, cover, own, videos, onClose }: SheetProps) {
+  const save = useSave("photos");
+  return (
+    <Sheet title={videos ? "Photos and videos" : "Photos"} note={<Saved at="photos" />} onClose={onClose}>
+      <p className="text-soft">Changes here save as you make them.</p>
       {e.photos.length > 0 && (
-        <ul className="rows mt-2">
+        <ul className="rows mt-3">
           {e.photos.map((p, i) => (
             <li key={p.id} className="flex items-center gap-3.5 py-2.5">
               <span className="relative w-24 flex-none"><img {...photoSizes(p.path)} sizes="96px" alt={`Photo ${i + 1}`} className="photo thumb" /><PlayBadge seconds={p.seconds} /></span>
               <div className="flex min-w-0 flex-1 flex-wrap gap-x-5">
-                {p.id === cover ? <span className="small flex min-h-12 items-center">Cover photo</span> : !e.is_private && <button type="button" className="act" disabled={busy} onClick={() => run(() => useAsCover(project, p.id))}>Use as cover</button>}
-                {own && <PickPhoto videos={videos} project={project} disabled={busy} onError={setError} className="act" save={([photo]) => replacePhoto(project, p.id, photo)}>Replace<span className="sr-only"> photo {i + 1}</span></PickPhoto>}
-                {own && <ConfirmButton label="Remove" question={`Remove this ${p.seconds ? "video" : "photo"}? This can't be undone.`} action={() => removePhoto(project, p.id)} />}
+                {p.id === cover ? <span className="small flex min-h-12 items-center">Cover photo</span> : !e.is_private && <button type="button" className="act" disabled={save.busy} onClick={() => save.run(() => useAsCover(project, p.id))}>Use as cover</button>}
+                {own && <PickPhoto videos={videos} project={project} disabled={save.busy} onError={save.setError} className="act" save={([photo]) => told("photos", "Saved", () => replacePhoto(project, p.id, photo))()}>Replace<span className="sr-only"> photo {i + 1}</span></PickPhoto>}
+                {own && <ConfirmButton label="Remove" question={`Remove this ${p.seconds ? "video" : "photo"}? This can't be undone.`} action={told("photos", "Removed", () => removePhoto(project, p.id))} />}
               </div>
             </li>
           ))}
         </ul>
       )}
-      {own && e.photos.length < 15 && <PickPhoto many videos={videos} project={project} disabled={busy} onError={setError} className="btn mt-3 w-full" save={(photos) => addPhotos(project, e.id, photos)}><Icon name="pictures" size={20} />{videos ? "Add photos or videos" : "Add photos"}</PickPhoto>}
-      {error && <p role="alert" className="mt-3 font-semibold text-fault">{error}</p>}
-      <div className="mt-2"><ConfirmButton label="Delete entry" question="Delete this entry and its photos? This can't be undone." action={() => deleteEntry(project, e.id)} /></div>
+      {own && e.photos.length < 15 && <PickPhoto many videos={videos} project={project} disabled={save.busy} onError={save.setError} className="btn mt-3 w-full" save={(photos) => told("photos", "Saved", () => addPhotos(project, e.id, photos))()}><Icon name="pictures" size={20} />{videos ? "Add photos or videos" : "Add photos"}</PickPhoto>}
+      <Problem save={save} tap className="mt-3" />
+      <div className="sheet-end mt-1"><button type="button" className="btn btn-main btn-big" onClick={onClose}>Done</button></div>
     </Sheet>
   );
 }

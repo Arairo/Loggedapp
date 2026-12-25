@@ -8,10 +8,12 @@ It is free and starts as one person's own tool. UNITEN students come next.
 
 - **The front page** says what Logged is and what it asks for. Signed-out visitors see it at the main address.
 - Sign in with Google, or an emailed link or code. The same page makes a new account, and a short setup page follows once.
-- **Home** is every project, grouped into Building, Paused, Ideas and Done. A phone shows one group at a time. Each project is a small, medium or large block, biggest first, and you choose the size. A plain list is one tap away.
+- **Home** is every project, grouped into Building, Paused, Ideas and Done. A phone shows one group at a time. The project you worked on last is the biggest block, and the sizes take care of themselves. A plain list is one tap away.
 - **On a laptop**, opening a project moves the library into a list at the side. It can be hidden.
 - **Light or dark** follows the device until you choose.
 - **Search** looks through names, logs, plans, parts, leftovers and links.
+- **A project's page** opens with its photo edge to edge, its name, its facts, and its first and latest photos side by side.
+- **Saving** is always said out loud. Typed words have a Save button. Taps save themselves and show Saved beside the change. A lost signal says Not saved, keeps what you wrote and offers Try again. Closing a sheet with unsaved words asks first.
 - **A project** has a log, a plan (what it should do, steps, notes), and parts and links. The next step sits at the top of the log and is always one of the plan's steps.
 - **After saving an entry** Logged asks what's next, so you know where you left off. You can skip it.
 - **Teams** are people invited to one project with a link that lasts 7 days. Everyone can add entries and change the plan, steps, parts and links. Names show beside entries once there is more than one person. A step can say who is doing it. There are two roles, owner and member. Only the owner invites, removes, renames, shares publicly, hands over and deletes.

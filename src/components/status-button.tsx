@@ -1,8 +1,9 @@
 "use client";
-import { useState, useTransition } from "react";
-import { saveStatus, type Result } from "@/app/projects/actions";
+import { useState } from "react";
+import { saveStatus } from "@/app/projects/actions";
 import type { Status } from "@/lib/types";
 import { Icon } from "./icons";
+import { Problem, Saved, SavedAloud, SavedOr, useSave } from "./saved";
 import { Sheet } from "./sheet";
 
 const choices: [Status, string, string][] = [
@@ -10,37 +11,39 @@ const choices: [Status, string, string][] = [
   ["paused", "Paused", "Set aside, coming back later"], ["done", "Done", "Finished"],
 ];
 
-export function StatusButton({ project, status, text }: { project: string; status: Status; text: string }) {
+/** `text` is a line under the name. Without it, this is the Stage box among the project's facts. */
+export function StatusButton({ project, status, text }: { project: string; status: Status; text?: string }) {
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<Result>(null);
-  const [busy, start] = useTransition();
+  const save = useSave("stage");
+  const name = choices.find(([value]) => value === status)![1];
   return (
     <>
-      <button className="act gap-1.5 !font-normal !text-soft" onClick={() => setOpen(true)}>{text}<Icon name="down" size={18} /><span className="sr-only">Change</span></button>
+      {text ? <span className="flex items-center gap-4"><button className="act gap-1.5 !font-normal !text-soft" onClick={() => setOpen(true)}>{text}<Icon name="down" size={18} /><span className="sr-only">Change</span></button><Saved at="stage" /></span> : (
+        <><button className="block min-h-12 w-full active:opacity-60" onClick={() => setOpen(true)}><span className="small block"><SavedOr at="stage">Stage</SavedOr></span><span className="flex items-center gap-1 text-[1.1875rem] font-bold leading-tight text-mat">{name}<Icon name="down" size={18} /></span><span className="sr-only">Change</span></button><SavedAloud at="stage" /></>
+      )}
       {open && (
         <Sheet title="Where is it now?" onClose={() => setOpen(false)}>
           <div className="rows mt-2">
             {choices.map(([value, name, hint]) => (
-              <button key={value} className="flex w-full items-center justify-between gap-4 py-3 leading-tight" aria-pressed={value === status} disabled={busy}
-                onClick={() => start(async () => { const e = await saveStatus(project, value); setError(e); if (!e) setOpen(false); })}>
+              <button key={value} className="flex w-full items-center justify-between gap-4 py-3 leading-tight" aria-pressed={value === status} disabled={save.busy}
+                onClick={() => save.run(() => saveStatus(project, value), () => setOpen(false))}>
                 <span><span className="block font-bold">{name}</span><span className="small">{hint}</span></span>
                 {value === status && <Icon name="check" width={3} className="text-mat" />}
               </button>
             ))}
           </div>
-          {error && <p role="alert" className="mt-3 font-semibold text-fault">{error}</p>}
+          <Problem save={save} tap className="mt-3" />
         </Sheet>
       )}
     </>
   );
 }
 export function StartButton({ project }: { project: string }) {
-  const [error, setError] = useState<Result>(null);
-  const [busy, start] = useTransition();
+  const save = useSave("stage");
   return (
     <div className="grid">
-      {error && <p role="alert" className="mb-2 font-semibold text-fault">{error}</p>}
-      <button className="btn btn-main" disabled={busy} onClick={() => start(async () => setError(await saveStatus(project, "building")))}>{busy ? "Starting" : "Start building"}</button>
+      <Problem save={save} className="mb-3" tap />
+      <button className="btn btn-main" disabled={save.busy} onClick={() => save.run(() => saveStatus(project, "building"))}>{save.busy ? "Starting" : "Start building"}</button>
     </div>
   );
 }

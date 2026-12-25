@@ -22,6 +22,7 @@ Read SPEC.md first. The rules in "Rules that must not break" win over any reques
 - Which projects you may open is decided by `private.my_projects()`. Change it there, not in each policy. Being able to open a project is not enough for owner actions: those also check `private.is_owner`.
 - Never loop over "every project I can read" to delete something. That includes teammates' projects. Filter by `owner_id`.
 - A change that a rule blocks touches 0 rows and gives no error. Ask for the changed row back and say so when there is none.
+- Every save goes through `useSave` or `tried` in `components/saved.tsx`, which catch a lost signal. Calling an action without them wipes the page, and the words with it, when the phone is offline. Say "Saved" only for a change that gave its row back.
 - Any new table needs policies, grants and a case in `tests/access.test.ts` or `tests/teams.test.ts`.
 
 ## Style
@@ -33,4 +34,4 @@ Read SPEC.md first. The rules in "Rules that must not break" win over any reques
 - Rounded corners, from the tokens in `globals.css`: small 7px, photos and buttons 12px, outlined boxes 16px, sheets 20px.
 - A thin outline goes around things that belong together: a project's block, a list (`.rows`). Headings, notes and the log sit straight on the page. Never an outline inside an outline. Only things that float, such as a `Sheet`, have a shadow.
 - On a phone the big middle spot of the `Dock` is always Projects, the way home. The owner kept pressing Add to log there by accident, so never put an action in that spot. Things you tap are at least 48px tall.
-- Forms open in a `Sheet`, never sit open on a page. Animations are 150 to 450 ms and explain a change. The one big movement is a project's photo growing from its block into its page (`photo-move`). A `loading.tsx` would break it, so links show `<Wait />` instead.
+- Forms open in a `Sheet`, never sit open on a page. Typed words end with Save, things that save as you tap end with Done, and both go back to the project, not home. Animations are 150 to 450 ms and explain a change. The one big movement is a project's photo growing from its block into its page (`photo-move`). A `loading.tsx` would break it, so links show `<Wait />` instead.

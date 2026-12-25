@@ -6,7 +6,7 @@ import { Log } from "@/components/log";
 import { NextStep, SavedSheet } from "@/components/next-step";
 import { PartRow } from "@/components/part-row";
 import { ChangeCover } from "@/components/change-cover";
-import { Cover, ProjectBar, ProjectHead } from "@/components/project-top";
+import { Cover, Facts, ProjectBar, ProjectHead } from "@/components/project-top";
 import { StartButton } from "@/components/status-button";
 import { Wait } from "@/components/wait";
 import { canAddVideos, getProject } from "@/lib/data";
@@ -70,16 +70,34 @@ export default async function Page({ params, searchParams }: Props) {
 
   return (
     <>
-      <ProjectBar loaded={loaded} />
-      <main className="page grid content-start gap-x-14 pb-32 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] lg:grid-rows-[auto_1fr] lg:pb-16">
-        <div className="lg:col-start-2 lg:pt-1.5">{cover ? <div className="relative"><Cover loaded={loaded} />{changeCover}</div> : (log.length > 0 || p.status === "done") && changeCover}</div>
-        <div className="min-w-0 max-lg:mt-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-          <ProjectHead loaded={loaded} tab="Log" />
+      {/* On a phone: photo, then everything else. On a laptop: photo, steps and parts on the left, the rest on the right. */}
+      <main className={`relative pb-32 lg:grid lg:max-w-[104rem] lg:grid-cols-2 lg:pb-16 ${cover ? "" : "max-lg:pt-14"}`}>
+        <div>
+          {cover ? <div className="relative"><Cover loaded={loaded} edge />{changeCover}</div> : (
+            <div className="px-5 lg:px-10 lg:pt-7">
+              {log.length > 0 || p.status === "done" ? changeCover : <Link href={`/add?project=${id}`} className="planned relative flex h-56 flex-col items-center justify-center gap-2.5 text-soft hover:border-ink"><Icon name="camera" size={30} />Your first photo goes here<Wait /></Link>}
+            </div>
+          )}
+          <aside className="hidden content-start gap-8 px-10 pt-8 lg:grid">
+            <section>
+              <div className="flex min-h-12 items-center justify-between"><h2>Steps</h2>{steps.length > 0 && <span className="small">{steps.filter((s) => s.done).length} of {steps.length} built</span>}</div>
+              {steps.length > 0 && <ul className="rows">{steps.slice(0, 7).map((s) => <li key={s.id} className="flex gap-3.5 py-3 leading-snug"><Tick done={s.done} />{s.name}</li>)}</ul>}
+              <Link href={`/projects/${id}/plan`} className="act">{steps.length ? "See the whole plan" : "Write the plan"}</Link>
+            </section>
+            <section>
+              <div className="flex min-h-12 items-center"><h2>Parts</h2></div>
+              {parts.length > 0 && <ul className="rows">{parts.slice(0, 5).map((x) => <li key={x.id} className="py-3"><PartRow part={x} /></li>)}</ul>}
+              <Link href={`/projects/${id}/parts`} className="act">{parts.length ? "See all parts and links" : "Add parts and links"}</Link>
+            </section>
+          </aside>
+        </div>
+        <div className="min-w-0 px-5 lg:px-10">
+          <ProjectBar loaded={loaded} className={cover ? "over-photo" : "max-lg:absolute max-lg:inset-x-5 max-lg:top-0"} />
+          <div className="max-lg:mt-5">
+            <ProjectHead loaded={loaded} tab="Log" facts={log.length > 0 && <Facts loaded={loaded} log={log} parts={parts.length} />} />
+          </div>
           <div className="mt-6">
             {welcome}
-            {!cover && !log.length && p.status !== "done" && (
-              <Link href={`/add?project=${id}`} className="planned mb-6 flex h-56 flex-col items-center justify-center gap-2.5 text-soft hover:border-ink"><Icon name="camera" size={30} />Your first photo goes here</Link>
-            )}
             {p.status !== "done" && <NextStep key={p.next_step} project={id} next={p.next_step} doer={doer} waiting={waiting.filter((w) => w !== p.next_step)} first={!log.length && !steps.length} />}
             {log.length > 0 && (
               <div className="grid grid-cols-[1rem_minmax(0,1fr)] gap-4 pb-6 lg:hidden">
@@ -90,18 +108,6 @@ export default async function Page({ params, searchParams }: Props) {
             {list}
           </div>
         </div>
-        <aside className="hidden content-start gap-8 lg:col-start-2 lg:grid lg:pt-6">
-          <section>
-            <div className="flex min-h-12 items-center justify-between"><h2>Steps</h2>{steps.length > 0 && <span className="small">{steps.filter((s) => s.done).length} of {steps.length} built</span>}</div>
-            {steps.length > 0 && <ul className="rows">{steps.slice(0, 7).map((s) => <li key={s.id} className="flex gap-3.5 py-3 leading-snug"><Tick done={s.done} />{s.name}</li>)}</ul>}
-            <Link href={`/projects/${id}/plan`} className="act">{steps.length ? "See the whole plan" : "Write the plan"}</Link>
-          </section>
-          <section>
-            <div className="flex min-h-12 items-center"><h2>Parts</h2></div>
-            {parts.length > 0 && <ul className="rows">{parts.slice(0, 5).map((x) => <li key={x.id} className="py-3"><PartRow part={x} /></li>)}</ul>}
-            <Link href={`/projects/${id}/parts`} className="act">{parts.length ? "See all parts and links" : "Add parts and links"}</Link>
-          </section>
-        </aside>
       </main>
       <Dock project={id} />
       {saved.length > 0 && <SavedSheet project={id} entries={saved} next={p.next_step} waiting={waiting} ask={p.status !== "done" && !doer} />}

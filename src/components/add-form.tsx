@@ -11,7 +11,14 @@ import { Icon } from "./icons";
 import { Sheet } from "./sheet";
 
 const LIMIT = 15;
-const DRAFT = "logged-draft";
+/** Each project keeps its own unfinished note on this device. */
+const draft = {
+  key: (project: string) => `logged-draft-${project}`,
+  read: (project: string) => { try { return localStorage.getItem(draft.key(project)) ?? ""; } catch { return ""; } }, // storage is off
+  write: (project: string, value: string) => { try { if (value) localStorage.setItem(draft.key(project), value); else localStorage.removeItem(draft.key(project)); } catch { /* storage is off */ } },
+};
+/** Photos picked but not saved, by project, so pressing the phone's Back by accident doesn't lose them. Gone once the app is closed. */
+const picked = new Map<string, { photos: ReadyPhoto[]; sent: Set<string> }>();
 const statusWord: Record<Status, string> = { building: "Building", paused: "Paused", idea: "Idea", done: "Done" };
 type Choice = { id: string; title: string; status: Status; path: string | null };
 
@@ -20,7 +27,7 @@ export function AddForm({ start, projects, fixing, sketch, videos }: { videos: b
   const [project, setProject] = useState(projects.find((p) => p.id === start)!);
   const [choosing, setChoosing] = useState(false);
   const [body, setBody] = useState("");
-  const [photos, setPhotos] = useState<ReadyPhoto[]>([]);
+  const [photos, showPhotos] = useState<ReadyPhoto[]>(() => picked.get(start)?.photos ?? []);
   const [day, setDay] = useState("");
   const [dayTouched, setDayTouched] = useState(false);
   const [split, setSplit] = useState(true);
@@ -31,16 +38,31 @@ export function AddForm({ start, projects, fixing, sketch, videos }: { videos: b
   const [part, setPart] = useState(-1); // how far along a video is
   const [error, setError] = useState("");
   const [leaving, setLeaving] = useState(false);
-  const sent = useRef(new Set<string>());
+  const sent = useRef(picked.get(start)?.sent ?? new Set<string>());
   const savedIds = useRef<string[]>([]);
 
   useEffect(() => {
-    setDay(toDay(new Date()));
-    try { setBody(localStorage.getItem(DRAFT) ?? ""); } catch { /* storage is off */ }
-  }, []);
-  const write = (value: string) => {
-    setBody(value);
-    try { localStorage.setItem(DRAFT, value); } catch { /* storage is off */ }
+    setDay(picked.get(start)?.photos[0]?.day ?? toDay(new Date()));
+    try { // from when there was one note for every project
+      const old = localStorage.getItem("logged-draft");
+      if (old && !draft.read(start)) draft.write(start, old);
+      localStorage.removeItem("logged-draft");
+    } catch { /* storage is off */ }
+    setBody(draft.read(start));
+  }, [start]);
+  const write = (value: string) => { setBody(value); draft.write(project.id, value); };
+  const setPhotos = (next: ReadyPhoto[], of = project.id) => {
+    showPhotos(next);
+    if (next.length) picked.set(of, { photos: next, sent: sent.current }); else picked.delete(of);
+  };
+  // What you've written and picked goes with you. Anything already waiting in the other project is added to it.
+  const move = (to: Choice) => {
+    const both = [body, draft.read(to.id)].filter((x) => x.trim()).join("\n\n");
+    draft.write(project.id, ""); draft.write(to.id, both); setBody(both);
+    const waiting = picked.get(to.id)?.photos ?? [];
+    picked.get(to.id)?.sent.forEach((x) => sent.current.add(x));
+    picked.delete(project.id); setPhotos([...photos, ...waiting].slice(0, LIMIT), to.id);
+    setProject(to); setChoosing(false);
   };
 
   const days = [...new Set(photos.map((p) => p.day).filter((d) => d !== null))].sort();
@@ -159,7 +181,7 @@ export function AddForm({ start, projects, fixing, sketch, videos }: { videos: b
         {!splitting && (photos.length > 0 || body.trim() !== "") && (
           <label className="mt-5 flex items-center justify-between gap-4 border-t border-line pt-4">
             <span className="leading-tight"><span className="font-semibold">Date</span>{!dayTouched && photos[0]?.day && <span className="small block">Taken from the photos</span>}</span>
-            <input type="date" className="field !min-h-12 !w-auto !py-2" required value={day} onChange={(e) => { setDay(e.target.value); setDayTouched(true); }} />
+            <input type="date" className="field !min-h-12 !w-auto !py-2" required max={toDay(new Date())} value={day} onChange={(e) => { setDay(e.target.value); setDayTouched(true); }} />
           </label>
         )}
         {empty && <p className="mt-5 text-soft">A photo or a few words is enough. You don&rsquo;t need both.</p>}
@@ -173,7 +195,7 @@ export function AddForm({ start, projects, fixing, sketch, videos }: { videos: b
         <Sheet title="Which project?" onClose={() => setChoosing(false)}>
           <div className="rows mt-2">
             {projects.map((p) => (
-              <button key={p.id} type="button" className="flex w-full items-center gap-3.5 py-3" onClick={() => { setProject(p); setChoosing(false); }}>
+              <button key={p.id} type="button" className="flex w-full items-center gap-3.5 py-3" onClick={() => p.id === project.id ? setChoosing(false) : move(p)}>
                 {p.path ? <img src={photoUrl(smallPath(p.path))} alt="" loading="lazy" className="photo thumb !w-16 flex-none" /> : <span className="planned thumb h-12 w-16 flex-none" aria-hidden="true" />}
                 <span className="min-w-0 flex-1 leading-tight"><span className="block break-words font-bold">{p.title}</span><span className="small">{statusWord[p.status]}</span></span>
                 {p.id === project.id && <Icon name="check" width={3} className="text-mat" />}
@@ -185,7 +207,7 @@ export function AddForm({ start, projects, fixing, sketch, videos }: { videos: b
       {leaving && (
         <Sheet title="Leave without saving?" onClose={() => setLeaving(false)}>
           <p className="mt-1">The photos you picked won&rsquo;t be added. Your note stays here for next time.</p>
-          <div className="mt-4 grid gap-2.5"><button type="button" className="btn btn-main btn-big" onClick={() => setLeaving(false)}>Keep going</button><button type="button" className="btn" onClick={() => router.push(back)}>Leave</button></div>
+          <div className="mt-4 grid gap-2.5"><button type="button" className="btn btn-main btn-big" onClick={() => setLeaving(false)}>Keep going</button><button type="button" className="btn" onClick={() => { setPhotos([]); router.push(back); }}>Leave</button></div>
         </Sheet>
       )}
     </form>

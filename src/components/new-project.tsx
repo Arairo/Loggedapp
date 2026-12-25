@@ -1,7 +1,8 @@
 "use client";
 import { useActionState } from "react";
-import { createProject } from "@/app/projects/actions";
+import { createProject, type Result } from "@/app/projects/actions";
 import type { Status } from "@/lib/types";
+import { Alert, tried } from "./saved";
 
 const choices: { value: Status; name: string; hint: string; box: string }[] = [
   { value: "idea", name: "Just an idea", hint: "Keep it for later", box: "border-2 border-dashed border-dash" },
@@ -10,9 +11,9 @@ const choices: { value: Status; name: string; hint: string; box: string }[] = [
 ];
 
 export function NewProject({ title, status }: { title: string; status: Status }) {
-  const [error, action, busy] = useActionState(createProject, null);
+  const [error, action, busy] = useActionState((_: Result, f: FormData) => tried(() => createProject(f)), null);
   return (
-    <form action={action}>
+    <form action={action} onReset={(e) => e.preventDefault()}>
       <h1 className="text-[2rem] text-nowrap"><label htmlFor="title">What are you building?</label></h1>
       <input id="title" name="title" className="field mt-5" maxLength={120} required autoFocus defaultValue={title} autoComplete="off" />
       <fieldset className="mt-8">
@@ -28,7 +29,7 @@ export function NewProject({ title, status }: { title: string; status: Status })
         </div>
       </fieldset>
       <p className="mt-5 text-soft">That is all it needs. The plan, parts and links can come later.</p>
-      {error && <p role="alert" className="mt-4 font-semibold text-fault">{error}</p>}
+      <Alert text={error} className="mt-4" />
       <div className="bar sm:static sm:mt-6 sm:border-0 sm:p-0">
         <button className="btn btn-main btn-big" disabled={busy}>{busy ? "Creating" : "Create project"}</button>
       </div>

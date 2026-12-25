@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { startTransition, useOptimistic, useState, ViewTransition } from "react";
-import { deleteProjects, saveSize, type Result } from "@/app/projects/actions";
+import { useState, ViewTransition } from "react";
+import { deleteProjects } from "@/app/projects/actions";
 import { showMonth } from "@/lib/dates";
 import { groups, type Sized } from "@/lib/groups";
 import { photoSizes, photoUrl, smallPath } from "@/lib/paths";
-import type { Size, Status, Tile } from "@/lib/types";
+import type { Status, Tile } from "@/lib/types";
 import { Ago } from "./ago";
 import { DeleteSheet } from "./delete-projects";
 import { Icon, Tick } from "./icons";
@@ -20,14 +20,11 @@ const hint: Record<Status, string> = { building: "Working on these now", paused:
 
 /** Your projects. A phone shows one group at a time, a laptop shows them all with the names down the side. */
 export function Library({ tiles, startAsList, year }: { tiles: Tile[]; startAsList: boolean; year: string }) {
-  const [shown, resize] = useOptimistic(tiles, (all, [id, size]: [string, Size]) => all.map((t) => (t.id === id ? { ...t, size } : t)));
   const [asList, setAsList] = useState(startAsList);
-  const [sizing, setSizing] = useState(false);
-  const [error, setError] = useState<Result>(null);
   const [picked, setPicked] = useState<string[] | null>(null);
   const [asking, setAsking] = useState(false);
   const [gone, setGone] = useState("");
-  const all = groups(shown);
+  const all = groups(tiles);
   const asked = useSearchParams().get("show");
   const here = all.find((g) => g.status === asked) ?? all[0];
   // The address remembers the group, so Back brings you to where you were.
@@ -36,14 +33,12 @@ export function Library({ tiles, startAsList, year }: { tiles: Tile[]; startAsLi
   const picking: Picking = picked && { ids: picked, flip: (id) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]) };
   const doomed = tiles.filter((t) => t.mine && picked?.includes(t.id)).map((t) => ({ id: t.id, title: t.title, team: t.with.length > 0 }));
   const flip = () => {
-    setAsList(!asList); setSizing(false);
+    setAsList(!asList);
     document.cookie = `view=${asList ? "blocks" : "list"}; path=/; max-age=31536000; samesite=lax`;
   };
-  const setSize = (id: string, size: Size) => startTransition(async () => { resize([id, size]); setError(await saveSize(id, size)); });
-  const tools = (canSize: boolean) => (
+  const tools = (
     <div className="flex items-center justify-between gap-x-5 lg:justify-end">
-      {!asList && canSize && !picked && <button type="button" className="act" aria-pressed={sizing} onClick={() => setSizing(!sizing)}>{sizing ? "Done changing sizes" : "Change sizes"}</button>}
-      {!sizing && tiles.some((t) => t.mine) && <button type="button" className="act" aria-pressed={!!picked} onClick={() => { setPicked(picked ? null : []); setGone(""); }}>{picked ? "Stop selecting" : "Select"}</button>}
+      {tiles.some((t) => t.mine) && <button type="button" className="act" aria-pressed={!!picked} onClick={() => { setPicked(picked ? null : []); setGone(""); }}>{picked ? "Stop selecting" : "Select"}</button>}
       <button type="button" className="act gap-2" onClick={flip}><Icon name={asList ? "home" : "list"} size={20} />{asList ? "Show as blocks" : "Show as a list"}</button>
     </div>
   );
@@ -60,9 +55,8 @@ export function Library({ tiles, startAsList, year }: { tiles: Tile[]; startAsLi
           ))}
         </div>
       </div>
-      {error && <p role="alert" className="mt-4 font-semibold text-fault">{error}</p>}
       {gone && <p role="status" className="mt-4 font-semibold text-mat">{gone}</p>}
-      <div className="hidden lg:block">{tools(all.some((g) => g.status !== "idea"))}</div>
+      <div className="hidden lg:block">{tools}</div>
       {all.map((g) => (
         <section key={g.status} aria-labelledby={g.status} className={`lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-x-10 lg:border-t lg:border-line lg:pb-16 lg:pt-7 ${g === here ? "" : "max-lg:hidden"}`}>
           <div className="self-start max-lg:flex max-lg:min-h-14 max-lg:items-center max-lg:justify-between lg:sticky lg:top-7">
@@ -73,10 +67,10 @@ export function Library({ tiles, startAsList, year }: { tiles: Tile[]; startAsLi
           </div>
           {asList ? <ul className="rows">{g.tiles.map((t) => <Row key={t.id} tile={t} picking={picking} />)}</ul>
             : g.status === "idea" ? <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">{g.tiles.map((t) => <Idea key={t.id} tile={t} picking={picking} />)}</ul>
-              : <Blocks group={g} sizing={sizing} setSize={setSize} picking={picking} />}
+              : <Blocks group={g} picking={picking} />}
         </section>
       ))}
-      <div className="mt-6 border-t border-line pt-1 lg:hidden">{tools(here.status !== "idea")}</div>
+      <div className="mt-6 border-t border-line pt-1 lg:hidden">{tools}</div>
       {picked && (
         <div className="bar !z-20" role="group" aria-label="Selected projects">
           <div className="mx-auto flex max-w-2xl items-center gap-3">
@@ -105,21 +99,13 @@ function Pick({ tile: t, picking, className }: { tile: Tile; picking: Picking; c
   );
 }
 
-function Blocks({ group, sizing, setSize, picking }: { group: Group; sizing: boolean; setSize: (id: string, size: Size) => void; picking: Picking }) {
+function Blocks({ group, picking }: { group: Group; picking: Picking }) {
   return (
     <ul className="blocks">
       {group.tiles.map((t) => (
         <li key={t.id} className={`block block-${t.size} relative`}>
           <Link href={`/projects/${t.id}`} inert={!!picking} className="relative"><Photo tile={t} /><Words tile={t} /><Wait /></Link>
           <Pick tile={t} picking={picking} className="rounded-box" />
-          {sizing && (
-            <div role="group" aria-label={`Size of ${t.title}`} className="absolute left-2 top-2 flex rounded-button bg-raise p-1 shadow-[0_2px_10px_rgb(0_0_0/.25)]">
-              {([["S", "Small"], ["M", "Medium"], ["L", "Large"]] as const).map(([size, name]) => (
-                <button key={size} type="button" aria-label={name} aria-pressed={t.size === size} onClick={() => setSize(t.id, size)}
-                  className="size-12 rounded-[9px] text-center font-bold aria-pressed:bg-mat aria-pressed:text-on max-lg:w-11">{size}</button>
-              ))}
-            </div>
-          )}
         </li>
       ))}
     </ul>
@@ -141,7 +127,7 @@ function Words({ tile: t }: { tile: Sized }) {
   return (
     <span className={"words block min-w-0"}>
       <span className={`name head break-words ${t.size === "L" ? "block text-[1.125rem] lg:text-[1.5rem]" : t.size === "M" ? "block text-[1.125rem] lg:text-[1.25rem]" : "line-clamp-2 text-[1.0625rem]"}`}>{t.title}</span>
-      {t.size !== "S" && t.next_step && t.status !== "done" && <span className="mt-1 line-clamp-3 leading-snug"><span className="font-semibold text-mat">Next</span> {t.next_step}</span>}
+      {t.next_step && t.status !== "done" && <span className={`mt-1 leading-snug ${t.size === "S" ? "line-clamp-2 text-base" : "line-clamp-3"}`}><span className="font-semibold text-mat">Next</span> {t.next_step}</span>}
       <span className="small mt-0.5 block">{when}{t.news.length > 0 && <>. <NewCount project={t.id} times={t.news} /></>}</span>
       {t.with.length > 0 && <span className="small block truncate">With {t.with.join(", ")}</span>}
     </span>

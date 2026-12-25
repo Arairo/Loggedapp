@@ -122,6 +122,20 @@
   .sheet::backdrop { background: light-dark(rgb(21 26 24 / .45), rgb(0 0 0 / .6)); }
   @media (min-width: 40rem) { .sheet { width: 30rem; margin: auto; border-radius: 20px; padding: 1.25rem 1.5rem 1.5rem; } }
 
+  /* The button that finishes a long sheet stays in sight while you scroll. */
+  .sheet-end { position: sticky; bottom: 0; margin-inline: -1.25rem; padding: .75rem 1.25rem; background: var(--color-raise); }
+  /* Ruled like the title block of a drawing. */
+  .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 2.5px solid var(--color-ink) ; border-bottom-width: 1px; }
+  .facts > div { padding: .625rem .5rem .75rem .75rem; border-left: 1px solid var(--color-line); }
+  .facts > div:nth-child(3n + 1) { padding-left: 0; border-left: 0; }
+  .facts > div:nth-child(n + 4) { border-top: 1px solid var(--color-line); }
+  /* On a phone, a project's buttons sit on its photo. */
+  @media (max-width: 63.99rem) {
+    .over-photo { position: absolute; inset: .875rem .875rem auto; z-index: 1; gap: .5rem !important; }
+    .over-photo > :is(button, a) { margin-inline: 0 !important; padding-inline: 1rem !important; border-radius: var(--radius-button); background: var(--color-page); color: var(--color-ink); }
+    .over-photo > .icon { margin-right: auto !important; padding: 0 !important; }
+  }
+
   .draw path, .draw circle { stroke-dasharray: 1; animation: draw .9s cubic-bezier(.3, 0, .2, 1) both; }
 }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }

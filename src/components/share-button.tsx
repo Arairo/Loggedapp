@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { shareProject, stopSharing, type Result } from "@/app/projects/actions";
 import { ConfirmButton } from "./confirm-button";
+import { tried } from "./saved";
 import { Sheet } from "./sheet";
 
 type Props = { project: string; title: string; slug: string | null; outOfDate: boolean; hidden: number; name: string };
@@ -12,7 +13,7 @@ export function ShareButton({ project, title, slug, outOfDate, hidden, name }: P
   const [message, setMessage] = useState<Result>(null);
   const [copied, setCopied] = useState(false);
   const [busy, start] = useTransition();
-  const share = () => start(async () => { setCopied(false); setMessage(await shareProject(project)); });
+  const share = () => start(async () => { setCopied(false); setMessage(await tried(() => shareProject(project), "Not shared yet. Check your connection and try again.")); });
   const path = `/p/${slug}`;
   const close = () => { setOpen(false); setCopied(false); setMessage(null); };
 

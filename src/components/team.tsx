@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { createInvite, handOver, leaveProject, removeMember, stopInvites, type Result } from "@/app/projects/actions";
 import type { Person, Team } from "@/lib/types";
 import { ConfirmButton } from "./confirm-button";
+import { tried } from "./saved";
 import { Sheet } from "./sheet";
 
 /** Invite means build it together. Share, beside it, means show it. */
@@ -63,9 +64,12 @@ function Invite({ project, title }: { project: string; title: string }) {
     setError(null); setMessage("");
     let url = link;
     if (!url) {
-      const made = await createInvite(project);
-      if ("error" in made) return setError(made.error);
-      url = `${location.origin}/join/${made.token}`;
+      const problem = await tried(async () => {
+        const made = await createInvite(project);
+        if ("error" in made) return made.error;
+        url = `${location.origin}/join/${made.token}`;
+      }, "The link wasn't made. Check your connection and try again.");
+      if (problem) return setError(problem);
       setLink(url);
     }
     try {

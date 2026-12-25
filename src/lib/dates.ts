@@ -12,6 +12,8 @@ const thisYear = (day: string) => day.slice(0, 4) === dayOf(new Date()).slice(0,
 
 /** 14 November, or 14 November 2025 when it was another year */
 export const showDay = (day: string) => show(day, { day: "numeric", month: "long", ...(thisYear(day) ? {} : { year: "numeric" }) });
+/** 14 Nov, or 14 Nov 2025 when it was another year */
+export const showShort = (day: string) => show(day, { day: "numeric", month: "short", ...(thisYear(day) ? {} : { year: "numeric" }) });
 /** Saturday 19 December */
 export const showLong = (day: string) => show(day, { weekday: "long", day: "numeric", month: "long", ...(thisYear(day) ? {} : { year: "numeric" }) }).replace(",", "");
 /** 14 November 2026 */
