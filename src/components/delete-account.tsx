@@ -1,20 +1,20 @@
 "use client";
-import { useState, useTransition } from "react";
-import { deleteAccount, type Result } from "@/app/projects/actions";
-import { Sheet } from "./sheet";
+import { useState } from "react";
+import { deleteAccount } from "@/app/projects/actions";
+import { Doomed, TypeToDelete } from "./delete-projects";
 
 /** Your own projects always go. What you added to a teammate's project is your choice. */
-export function DeleteAccount({ joined }: { joined: boolean }) {
+export function DeleteAccount({ joined, own }: { joined: boolean; own: { id: string; title: string }[] }) {
   const [open, setOpen] = useState(false);
   const [team, setTeam] = useState(false);
-  const [error, setError] = useState<Result>(null);
-  const [busy, start] = useTransition();
+  const close = () => setOpen(false);
   return (
     <>
       <button type="button" className="act !text-fault" onClick={() => setOpen(true)}>Delete account</button>
       {open && (
-        <Sheet title="Delete your account?" onClose={() => setOpen(false)}>
-          <p className="mt-1">This deletes your account, every project you own, and every photo in them. Shared links stop working. It can&rsquo;t be undone.</p>
+        <TypeToDelete title="Delete your account?" words="I want to delete my account" label="Delete my account" keep="Keep my account" action={() => deleteAccount(team)} onClose={close}>
+          <p className="mt-1">Your account goes, with {own.length ? <><b>{own.length === 1 ? "your project" : `all ${own.length} of your projects`}</b> and every photo in {own.length === 1 ? "it" : "them"}</> : "everything in it"}. Shared links stop working. Nobody can bring it back, not even us.</p>
+          {own.length > 0 && <><Doomed projects={own.map((p) => ({ ...p, team: false }))} /><p className="small mt-2">Want to keep a copy? Close this and press Download everything first.</p></>}
           {joined && (
             <fieldset className="mt-4">
               <legend className="font-semibold">What you added to other people&rsquo;s projects</legend>
@@ -26,12 +26,7 @@ export function DeleteAccount({ joined }: { joined: boolean }) {
               <p className="small mt-2">Pages a team already shared keep a copy until the owner updates them.</p>
             </fieldset>
           )}
-          <div className="mt-5 grid gap-2.5">
-            <button className="btn btn-big !border-fault !bg-fault !text-on" disabled={busy} onClick={() => start(async () => setError((await deleteAccount(team)) ?? null))}>{busy ? "Deleting" : "Delete everything"}</button>
-            <button className="btn" onClick={() => setOpen(false)}>Keep my account</button>
-          </div>
-          {error && <p role="alert" className="mt-3 font-semibold text-fault">{error}</p>}
-        </Sheet>
+        </TypeToDelete>
       )}
     </>
   );

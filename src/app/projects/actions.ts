@@ -352,7 +352,7 @@ export async function deleteAccount(team: boolean): Promise<Result> {
   const { error } = await db.rpc("delete_my_account");
   if (error) return `Not deleted. ${error.message}`;
   await db.auth.signOut({ scope: "local" });
-  redirect("/sign-in");
+  redirect("/sign-in?deleted=1");
 }
 
 // ---- Teams. The database decides who may do what. These only pass it on.

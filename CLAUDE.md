@@ -23,6 +23,7 @@ Read SPEC.md first. The rules in "Rules that must not break" win over any reques
 - Never loop over "every project I can read" to delete something. That includes teammates' projects. Filter by `owner_id`.
 - A change that a rule blocks touches 0 rows and gives no error. Ask for the changed row back and say so when there is none.
 - Every save goes through `useSave` or `tried` in `components/saved.tsx`, which catch a lost signal. Calling an action without them wipes the page, and the words with it, when the phone is offline. Say "Saved" only for a change that gave its row back.
+- Nothing that can't be undone happens in one tap or a double tap. Small things use `ConfirmButton`. A whole project or account uses `TypeToDelete`. Never put the button that deletes where the button that opened the question was.
 - Any new table needs policies, grants and a case in `tests/access.test.ts` or `tests/teams.test.ts`.
 
 ## Style

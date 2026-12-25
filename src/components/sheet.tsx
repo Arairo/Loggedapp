@@ -13,6 +13,9 @@ export function Sheet({ title, note, onClose, guard = true, changed = false, chi
   const box = useRef<HTMLDialogElement>(null);
   const before = useRef(new Map<Field, string>());
   const [asking, setAsking] = useState(false);
+  const [ready, setReady] = useState(false);
+  // The second half of a double tap lands on whatever just slid under your thumb, so taps do nothing for the first half second.
+  useEffect(() => { const wait = setTimeout(() => setReady(true), 500); return () => clearTimeout(wait); }, []);
   const remember = () => box.current?.querySelectorAll<Field>("input:not([type=file], [readonly]), textarea").forEach((f) => { if (!before.current.has(f)) before.current.set(f, now(f)); });
   useEffect(() => {
     const dialog = box.current;
@@ -24,7 +27,7 @@ export function Sheet({ title, note, onClose, guard = true, changed = false, chi
   const unsaved = () => guard && (changed || [...before.current].some(([f, was]) => f.isConnected && now(f) !== was));
   const close = () => { if (asking) setAsking(false); else if (unsaved()) setAsking(true); else onClose(); };
   return (
-    <dialog ref={box} tabIndex={-1} className="sheet outline-none" aria-label={title} onFocus={remember}
+    <dialog ref={box} tabIndex={-1} className={`sheet outline-none ${ready ? "" : "pointer-events-none"}`} aria-label={title} onFocus={remember}
       // Closing a phone's photo picker without choosing sends "cancel" too, from the file field.
       onCancel={(e) => { if (e.target !== box.current) return; e.preventDefault(); close(); }}
       // Android closes it by itself on a second Back, without asking first.

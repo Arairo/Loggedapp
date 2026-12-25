@@ -15,29 +15,42 @@ const sentence = (projects: Doomed[]) => {
 // Capitals, extra spaces, a full stop and a phone's curly quotes don't matter.
 const plain = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/\s+/g, " ").trim().replace(/\.$/, "");
 
-export function DeleteSheet({ projects, action, onClose, onDone }: { projects: Doomed[]; action: () => Promise<Result>; onClose: () => void; onDone?: () => void }) {
+/** The last step before anything big goes: you type a sentence, so it can't happen by accident. */
+export function TypeToDelete({ title, children, words, label, keep, action, onClose, onDone }: { title: string; children: React.ReactNode; words: string; label: string; keep: string; action: () => Promise<Result | void>; onClose: () => void; onDone?: () => void }) {
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<Result>(null);
   const [busy, start] = useTransition();
-  const many = projects.length > 1;
-  const name = many ? `${projects.length} projects` : "project";
-  const words = sentence(projects);
   const right = plain(typed) === plain(words);
   return (
-    <Sheet title={many ? `Delete ${name}?` : "Delete this project?"} guard={false} onClose={() => { if (!busy) onClose(); }}>
-      <ul className="rows mt-2 max-h-48 overflow-y-auto">
-        {projects.map((p) => <li key={p.id} className="py-2.5 leading-tight"><span className="block break-words font-semibold">{p.title}</span>{p.team && <span className="small">Everyone in the team loses it too</span>}</li>)}
-      </ul>
-      <p className="mt-3">Every photo, note, plan and part in {many ? "them" : "it"} goes, and a shared link stops working. It can&rsquo;t be undone.</p>
+    <Sheet title={title} guard={false} onClose={() => { if (!busy) onClose(); }}>
+      {children}
       <form className="mt-4 grid gap-2.5" onSubmit={(e) => { e.preventDefault(); if (right) start(async () => { const x = await tried(action, "Not deleted. Check your connection and try again."); startTransition(() => { setError(x); if (!x) onDone?.(); }); }); }}>
         <label>To delete, type <b className="break-words">{words}</b>
           <input className="field mt-2" value={typed} onChange={(e) => setTyped(e.target.value)} disabled={busy} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
         </label>
-        <button className="btn btn-big mt-1.5 enabled:!border-fault enabled:!bg-fault enabled:!text-on" disabled={!right || busy}>{busy ? "Deleting" : `Delete ${name}`}</button>
-        <button type="button" className="btn" disabled={busy} onClick={onClose}>{many ? "Keep them" : "Keep it"}</button>
+        <button className="btn btn-big mt-1.5 enabled:!border-fault enabled:!bg-fault enabled:!text-on" disabled={!right || busy}>{busy ? "Deleting" : label}</button>
+        <button type="button" className="btn" disabled={busy} onClick={onClose}>{keep}</button>
+        {error && <p role="alert" className="font-semibold text-fault">{error}</p>}
       </form>
-      {error && <p role="alert" className="mt-3 font-semibold text-fault">{error}</p>}
     </Sheet>
+  );
+}
+
+/** What is about to go, by name. */
+export const Doomed = ({ projects }: { projects: Doomed[] }) => (
+  <ul className="rows mt-3 max-h-48 overflow-y-auto">
+    {projects.map((p) => <li key={p.id} className="py-2.5 leading-tight"><span className="block break-words font-semibold">{p.title}</span>{p.team && <span className="small">Everyone in the team loses it too</span>}</li>)}
+  </ul>
+);
+
+export function DeleteSheet({ projects, action, onClose, onDone }: { projects: Doomed[]; action: () => Promise<Result>; onClose: () => void; onDone?: () => void }) {
+  const many = projects.length > 1;
+  const name = many ? `${projects.length} projects` : "project";
+  return (
+    <TypeToDelete title={many ? `Delete ${name}?` : "Delete this project?"} words={sentence(projects)} label={`Delete ${name}`} keep={many ? "Keep them" : "Keep it"} action={action} onClose={onClose} onDone={onDone}>
+      <Doomed projects={projects} />
+      <p className="mt-3">Every photo, note, plan and part in {many ? "them" : "it"} goes, and a shared link stops working. It can&rsquo;t be undone.</p>
+    </TypeToDelete>
   );
 }
 

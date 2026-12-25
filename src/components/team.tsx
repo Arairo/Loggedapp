@@ -36,7 +36,7 @@ function TeamSheet({ project, title, team, here, onClose }: { project: string; t
               </div>
               {managing === p.user_id && (
                 <div className="flex flex-wrap items-start justify-between gap-x-4 pb-1">
-                  <ConfirmButton plain label="Make owner" question={`Make ${name(p)} the owner? They will decide who joins and what is shared. You stay in the team.`} action={() => handOver(project, p.user_id)} />
+                  <ConfirmButton plain label="Make owner" question={`Make ${name(p)} the owner? They decide who joins and what is shared, and they can delete it. Only they can hand it back. You stay in the team.`} action={() => handOver(project, p.user_id)} />
                   <ConfirmButton label="Remove" question={`Remove ${name(p)}? Their entries stay. Any invite links stop working too.`} action={() => removeMember(project, p.user_id)} />
                 </div>
               )}

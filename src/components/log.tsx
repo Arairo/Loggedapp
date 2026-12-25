@@ -118,7 +118,7 @@ function PhotosSheet({ project, entry: e, cover, own, videos, onClose }: SheetPr
   const save = useSave("photos");
   return (
     <Sheet title={videos ? "Photos and videos" : "Photos"} note={<Saved at="photos" />} onClose={onClose}>
-      <p className="text-soft">Changes here save as you make them.</p>
+      <p className="text-soft">Changes here save as you make them.{own && e.photos.length > 0 && " A photo you replace or remove is gone for good."}</p>
       {e.photos.length > 0 && (
         <ul className="rows mt-3">
           {e.photos.map((p, i) => (

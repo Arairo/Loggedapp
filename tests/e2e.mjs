@@ -213,6 +213,8 @@ try {
     await page.getByLabel("What happened?").fill("Wrong project, oops.");
     await save();
     await page.getByRole("button", { name: "Undo this entry" }).click();
+    await page.getByText("Take this entry out again?").waitFor();
+    await page.getByRole("button", { name: "Undo this entry" }).click();
     await page.getByRole("dialog").waitFor({ state: "detached" });
     assert.equal(await entries.count(), before);
   });
@@ -444,7 +446,7 @@ try {
     assert.ok(fresh.url().startsWith(base + "/"), "never leaves Logged");
     await fresh.goto(`${base}/account`);
     await fresh.getByRole("button", { name: "Delete account" }).click();
-    await fresh.getByRole("button", { name: "Delete everything" }).click();
+    await confirmDelete(fresh, "Delete my account");
     await fresh.waitForURL(/sign-in/);
   });
 
@@ -544,7 +546,7 @@ try {
     // The owner can't delete their account and take the team's work with them.
     await quick.goto(`${base}/account`);
     await quick.getByRole("button", { name: "Delete account" }).click();
-    await quick.getByRole("button", { name: "Delete everything" }).click();
+    await confirmDelete(quick, "Delete my account");
     await quick.getByText(/Team rover has a team in it/).waitFor();
     assert.equal((await quick.request.get(`${base}/photo/${hidden}`)).status(), 200, "refusing leaves every photo alone");
     await quick.goto(at);
@@ -569,7 +571,7 @@ try {
     await quick.goto(`${base}/account`);
     await quick.getByRole("button", { name: "Delete account" }).click();
     await quick.getByRole("radio", { name: /Leave it with the team/ }).waitFor();
-    await quick.getByRole("button", { name: "Delete everything" }).click();
+    await confirmDelete(quick, "Delete my account");
     await quick.waitForURL(/sign-in/);
     await mate.goto(at);
     await mate.locator("[id^=entry-]", { hasText: "Frame is welded." }).getByText("Former teammate").waitFor();
@@ -584,7 +586,7 @@ try {
     await mate.waitForURL(base + "/");
     await mate.goto(`${base}/account`);
     await mate.getByRole("button", { name: "Delete account" }).click();
-    await mate.getByRole("button", { name: "Delete everything" }).click();
+    await confirmDelete(mate, "Delete my account");
     await mate.waitForURL(/sign-in/);
     await mate.getByRole("link", { name: "Privacy" }).click();
     await mate.getByRole("link", { name: "Baca dalam Bahasa Melayu" }).click();
@@ -637,6 +639,36 @@ try {
     await page.getByRole("button", { name: "Show as a list" }).click();
     await page.reload();
     await page.getByRole("button", { name: "Show as blocks" }).click();
+  });
+
+  await step("a double tap never deletes or gives away anything", async () => {
+    const count = async () => (await local.db.query("select (select count(*) from auth.users)::int u, (select count(*) from projects)::int p, (select count(*) from entries)::int e, (select count(*) from media)::int m, (select count(*) from steps)::int s, (select count(*) from parts)::int a, (select count(*) from links)::int l, (select count(*) from projects where shared is not null)::int o")).rows[0];
+    const before = await count();
+    /** Taps the same spot twice, as fast and as slow as a thumb does. */
+    const twice = async (find, open) => {
+      for (const gap of [40, 150, 300, 450]) {
+        await open();
+        const target = find();
+        await target.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(800);
+        const box = await target.boundingBox();
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        await page.touchscreen.tap(x, y);
+        await page.waitForTimeout(gap);
+        await page.touchscreen.tap(x, y);
+        await page.waitForTimeout(500);
+        assert.deepEqual(await count(), before, `${target} after ${gap} ms`);
+      }
+    };
+    const button = (name) => () => page.getByRole("button", { name, exact: true }).first();
+    await twice(button("Delete account"), () => go("/account"));
+    await twice(button("Stop sharing"), () => go("/account"));
+    await twice(button("Delete entry"), async () => { await go(`/projects/${project}`); await page.getByRole("button", { name: /Change entry/ }).first().click(); });
+    await twice(button("Remove"), async () => { await go(`/projects/${project}`); await page.locator("li[id^=entry-]", { has: page.locator("img") }).first().getByRole("button", { name: /Change entry/ }).click(); await page.getByRole("button", { name: /^Photos/ }).click(); });
+    await twice(button("Delete project"), async () => { await go(`/projects/${project}`); await page.getByRole("button", { name: "Edit", exact: true }).click(); });
+    await twice(button("Remove this step"), async () => { await go(`/projects/${project}/plan`); await page.getByRole("button", { name: /, options/ }).first().click(); });
+    await twice(button("Remove part"), async () => { await go(`/projects/${project}/parts`); await page.getByRole("listitem").getByRole("button").first().click(); });
+    await twice(button("Remove link"), async () => { await go(`/projects/${project}/parts`); await page.getByRole("button", { name: "Change link Code" }).click(); });
   });
 
   await step("a lost signal never loses your words, and Saved is only said when it's true", async () => {
@@ -855,8 +887,11 @@ try {
   await step("delete the account, and only that account", async () => {
     await go("/account");
     await page.getByRole("button", { name: "Delete account" }).click();
-    await page.getByRole("button", { name: "Delete everything" }).click();
+    await page.waitForTimeout(700);
+    await shot("48-delete-account", false);
+    await confirmDelete(page, "Delete my account");
     await page.waitForURL(/sign-in/);
+    await page.getByRole("heading", { name: "Your account is deleted" }).waitFor();
     assert.deepEqual((await local.db.query("select email from auth.users")).rows, [{ email: "other@example.com" }]);
     assert.equal((await local.db.query("select count(*)::int n from storage.objects")).rows[0].n, 0, "no photos left behind");
     await go("/");

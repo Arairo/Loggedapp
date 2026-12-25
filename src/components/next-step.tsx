@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { finishNext, setNext, undoEntries } from "@/app/projects/actions";
+import { ConfirmButton } from "./confirm-button";
 import { Icon, Tick } from "./icons";
 import { Problem, Saved, SavedAloud, SavedOr, saveLabel, useSave } from "./saved";
 import { Sheet } from "./sheet";
@@ -84,8 +85,8 @@ export function SavedSheet({ project, entries, next, waiting, ask }: { project: 
       )}
       {!ask && <button className="btn btn-main btn-big mt-3" onClick={close}>Done</button>}
       <button className="btn mt-2.5 w-full gap-2.5" disabled={busy} onClick={() => ticked ? save.run(() => finishNext(project, next), () => router.push("/")) : router.push("/")}><Icon name="home" size={20} />See all projects</button>
-      <div className="mt-1 flex justify-between">
-        <button className="act" disabled={busy} onClick={() => run(() => undoEntries(project, entries))}>{busy ? "Undoing" : "Undo this entry"}</button>
+      <div className="mt-1 flex flex-wrap items-start justify-between gap-x-4">
+        <ConfirmButton plain label="Undo this entry" question="Take this entry out again? Its words and photos go too." action={() => undoEntries(project, entries)} onDone={close} />
         {ask && (!next || ticked) && <button className="act" disabled={busy} onClick={() => ticked ? run(() => finishNext(project, next)) : close()}>Skip</button>}
       </div>
       <Problem save={save} tap />

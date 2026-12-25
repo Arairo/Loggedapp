@@ -23,11 +23,12 @@ async function settings() {
   } catch { return { google: false, closed: false }; }
 }
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ problem?: string }> }) {
-  const [{ problem = "" }, { google, closed }, jar] = await Promise.all([searchParams, settings(), cookies()]);
+export default async function Page({ searchParams }: { searchParams: Promise<{ problem?: string; deleted?: string }> }) {
+  const [{ problem = "", deleted }, { google, closed }, jar] = await Promise.all([searchParams, settings(), cookies()]);
   const invited = jar.get(NEXT)?.value.startsWith("/join/");
   // Kept nearly empty on purpose. The front page explains what Logged is.
-  const [title, note] = closed ? ["Sign in to Logged", "New accounts aren't open yet. If you have one, come on in."]
+  const [title, note] = deleted ? ["Your account is deleted", "Your projects and photos are gone too. Signing in again starts a new, empty account."]
+    : closed ? ["Sign in to Logged", "New accounts aren't open yet. If you have one, come on in."]
     : invited ? ["You're invited to a project", "Sign in to see it. If you're new, this makes your account."]
       : ["Sign in to Logged", "New here? This makes your account too."];
   return (

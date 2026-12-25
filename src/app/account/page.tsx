@@ -59,8 +59,9 @@ export default async function Page() {
           <Link href="/guide" className="act !text-ink">How Logged works</Link>
           <Link href="/privacy" className="act !text-ink">Privacy</Link>
           <form action={signOut}><button className="act !text-ink">Sign out</button></form>
-          <DeleteAccount joined={joined} />
         </div>
+        {/* On its own, so nobody presses it on the way to Sign out. */}
+        <div className="mt-10 border-t border-line pt-2"><DeleteAccount joined={joined} own={projects.filter((p) => p.owner_id === me).map(({ id, title }) => ({ id, title }))} /></div>
       </main>
       <Dock />
     </>
