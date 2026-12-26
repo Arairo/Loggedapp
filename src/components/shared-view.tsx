@@ -2,6 +2,7 @@ import { showFull, showLong } from "@/lib/dates";
 import type { SharedProject } from "@/lib/types";
 import { Clip } from "./clip";
 import { Icon } from "./icons";
+import { Reasons } from "./reasons";
 
 type Page = Omit<SharedProject, "project_id" | "folder" | "shared_at">;
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
@@ -12,11 +13,12 @@ export function SharedView({ page: p, src }: { page: Page; src: (photo: string) 
   const cover = photos.find((x) => x.id === p.cover) ?? photos.at(-1);
   const fixFor = (id: string) => p.entries.find((e) => e.solves_id === id);
   const problems = p.entries.filter((e) => e.kind === "problem").map((e) => ({ ...e, fix: fixFor(e.id) }));
+  const choices = p.entries.filter((e) => e.kind === "choice");
   const first = p.entries[0]?.happened_on;
   const last = p.entries.at(-1)?.happened_on;
   // The same idea as the title block in the corner of an engineering drawing. Empty boxes are left out.
   const small = [["Built by", [p.author, ...(p.team ?? [])].filter(Boolean).join(", ")], ["Course", p.course], ["Started", first && showFull(first)], [p.status === "done" ? "Finished" : "Last worked on", last && showFull(last)]].filter(([, v]) => v);
-  const wide = [[p.team?.length && p.author ? `What ${p.author} did` : "What I did", p.my_part], ["Who helped", p.team_part]].filter(([, v]) => v);
+  const wide = [[p.team?.length && p.author ? `What ${p.author} did` : "What I did", p.my_part], ["Who helped", p.team_part], ["Did it work?", p.result], [p.team?.length ? "What we'd do differently" : "What I'd do differently", p.lesson]].filter(([, v]) => v);
   const h2 = "mt-11 !text-[1.625rem] print:mt-4 print:!text-base";
   return (
     <main className="mx-auto max-w-3xl pb-16 sm:px-5 sm:pt-8 print:max-w-none print:p-0">
@@ -32,6 +34,14 @@ export function SharedView({ page: p, src }: { page: Page; src: (photo: string) 
         )}
         {p.status !== "done" && p.next_step && <p className="next mt-5 px-4 py-3 leading-snug print:mt-3"><b className="block text-mat">Not finished yet. Next:</b>{p.next_step}</p>}
 
+        {choices.length > 0 && (
+          <section>
+            <h2 className={h2}>Why it&rsquo;s built this way</h2>
+            <ul className="mt-4 grid gap-6 print:mt-1 print:gap-2">
+              {choices.map((e, i) => <li key={e.id} className={`print:break-inside-avoid ${i > 3 ? "print:hidden" : ""}`}><p className="whitespace-pre-wrap break-words text-[1.1875rem] font-bold leading-snug print:!text-base">{e.body || "See the photo"}</p><Reasons why={e.why} other={e.other} /></li>)}
+            </ul>
+          </section>
+        )}
         {problems.length > 0 && (
           <section>
             <h2 className={h2}>What went wrong, and the fix</h2>
@@ -63,7 +73,7 @@ export function SharedView({ page: p, src }: { page: Page; src: (photo: string) 
                     <span className={`absolute left-px top-[6px] size-3.5 rounded-full ring-4 ring-page ${e.kind === "problem" ? "bg-fault" : e.kind === "fix" ? "bg-mat" : "bg-ink"}`} />
                   </span>
                   <div className="min-w-0 pb-7">
-                    <p className="text-base leading-[1.625rem] text-soft">{showLong(e.happened_on)}{e.kind !== "update" && <b className={`ml-2 ${e.kind === "problem" ? "text-fault" : "text-mat"}`}>{e.kind === "problem" ? "Went wrong" : "Fixed"}</b>}</p>
+                    <p className="text-base leading-[1.625rem] text-soft">{showLong(e.happened_on)}{e.kind !== "update" && <b className={`ml-2 ${{ problem: "text-fault", fix: "text-mat", choice: "text-ink" }[e.kind]}`}>{{ problem: "Went wrong", fix: "Fixed", choice: "Made a choice" }[e.kind]}</b>}</p>
                     {e.body && <p className="mt-1 whitespace-pre-wrap break-words">{e.body}</p>}
                     {e.photos.length > 0 && <div className={`mt-2.5 grid gap-1.5 ${e.photos.length > 1 ? "grid-cols-2" : ""}`}>{e.photos.map((x, n) => x.seconds ? <Clip key={x.id} src={src(x.id)} label={`Video from ${showLong(e.happened_on)}, ${x.seconds} seconds`} /> : <img key={x.id} src={src(x.id)} alt={`Photo ${n + 1} from ${showLong(e.happened_on)}`} loading="lazy" className="photo" />)}</div>}
                   </div>

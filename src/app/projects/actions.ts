@@ -110,30 +110,35 @@ export async function saveStatus(project: string, status: Status) {
   return change((db) => db.from("projects").update({ status }).eq("id", project).select("id"));
 }
 
+/** The two questions for a finished project. Anyone in the team may answer, like the rest of the plan. */
+export async function saveFinish(project: string, result: string, lesson: string): Promise<Result> {
+  return change((db) => db.from("projects").update({ result: result.trim(), lesson: lesson.trim() }).eq("id", project).select("id"));
+}
+
 export async function useAsCover(project: string, photo: string) {
   return change((db) => db.from("projects").update({ cover_media_id: photo, cover_chosen: true }).eq("id", project).select("id"));
 }
 
 /** `seconds` is only there for a video. */
 export type NewPhoto = { path: string; width: number; height: number; seconds?: number };
-export type NewEntry = { body: string; day: string; kind: Kind; solves: string | null; onlyMe: boolean; start: boolean; photos: NewPhoto[] };
+export type NewEntry = { body: string; day: string; kind: Kind; why?: string; other?: string; solves: string | null; onlyMe: boolean; start: boolean; photos: NewPhoto[] };
 
 // The photos are already in storage. This saves the entry and its photos together, or not at all.
 export async function addEntry(project: string, e: NewEntry): Promise<{ id: string } | { error: string }> {
   const db = await serverClient();
   const { data, error } = await db.rpc("add_entry", {
     p_project: project, p_body: e.body, p_kind: e.kind, p_happened_on: e.day, p_solves: e.solves, p_photos: e.photos,
-    p_private: e.onlyMe, p_start: e.start,
+    p_private: e.onlyMe, p_start: e.start, ...(e.kind === "choice" ? { p_why: e.why ?? "", p_other: e.other ?? "" } : {}),
   });
   if (error) return { error: error.message };
   revalidatePath("/", "layout");
   return { id: data as string };
 }
 
-export async function saveEntry(project: string, entry: string, body: string, happened_on: string, is_private: boolean): Promise<Result> {
+export async function saveEntry(project: string, entry: string, body: string, happened_on: string, is_private: boolean, choice?: { why: string; other: string }): Promise<Result> {
   const db = await serverClient();
   if (!body.trim() && !must(await db.from("media").select("id").eq("entry_id", entry).limit(1)).length) return "Write a few words, or add a photo first. To remove the entry, delete it instead.";
-  const { data, error } = await db.from("entries").update({ body: body.trim(), happened_on, is_private }).eq("id", entry).eq("project_id", project).select("id");
+  const { data, error } = await db.from("entries").update({ body: body.trim(), happened_on, is_private, ...(choice ? { why: choice.why.trim(), other: choice.other.trim() } : {}) }).eq("id", entry).eq("project_id", project).select("id");
   if (error) return `Not saved. ${error.message}`;
   if (!data.length) return "Not saved. Only the person who wrote an entry can change it.";
   revalidatePath("/", "layout");

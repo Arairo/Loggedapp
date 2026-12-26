@@ -58,7 +58,7 @@ export function ProjectHead({ loaded, tab, facts }: { loaded: Loaded; tab: (type
   return (
     <>
       <h1 className={`break-words ${facts ? `!leading-[.98] ${nameSize(p.title)}` : "text-[2.375rem] lg:text-[3.25rem]"}`}>{p.title}</h1>
-      {facts || <StatusButton project={p.id} status={p.status} text={when} />}
+      {facts || <StatusButton project={p.id} status={p.status} text={when} ask={p.result === "" && p.lesson === ""} />}
       {tab && (
         <nav aria-label="Parts of this project" className={`border-b ${facts ? "mt-4" : "mt-1"} border-line`}>
           <ul className="-mx-2 flex gap-2.5">
@@ -89,7 +89,7 @@ export function Facts({ loaded, log, parts }: { loaded: Loaded; log: LogEntry[];
     <>
       {p.summary && <p className="mt-3 max-w-[60ch] break-words text-soft">{p.summary}</p>}
       <dl className="facts mt-5">
-        <div><dt className="sr-only">Stage</dt><dd><StatusButton project={p.id} status={p.status} /></dd></div>
+        <div><dt className="sr-only">Stage</dt><dd><StatusButton project={p.id} status={p.status} ask={p.result === "" && p.lesson === ""} /></dd></div>
         {facts.map(([name, value]) => <div key={name}><dt className="small">{name}</dt><dd className="text-[1.1875rem] font-bold leading-tight">{value}</dd></div>)}
       </dl>
       {pair.length > 0 && (

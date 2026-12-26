@@ -12,6 +12,8 @@ const parts: [heading: string, items: [question: string, answer: string[]][]][] 
     ["Change photos", ["Press Change cover on a project's photo to pick another one or add a new one.", "To replace, remove or add photos in an entry, press the three dots beside it, then Photos."]],
     ["Know where you left off", ["After you save an entry, Logged asks what's next. Your answer sits at the top of the project and on its block on the home page. Tick it when it's done."]],
     ["When something goes wrong", ["Press Something went wrong when you add it. Once it's sorted, press I fixed it and say how. The two stay linked, so you can find the answer next time."]],
+    ["When you choose something", ["Press I made a choice when you add it. Say what you picked, why, and what else you thought about. People ask about this in interviews and presentations, and it's the first thing you forget."]],
+    ["When you finish", ["Change Stage to Done and Logged asks two things: did it work, and what would you do differently. You can answer later from the project's page."]],
   ]],
   ["Inside a project", [
     ["Plan", ["Write what it should do, list the steps and keep any notes. Your next step is always one of these steps."]],

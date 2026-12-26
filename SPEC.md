@@ -24,6 +24,8 @@ It is free and starts as one person's own tool. UNITEN students come next.
 - **Leftovers** are one photo and one line for the whole project, not a place for every part.
 - **My year** shows what you finished and fixed, and saves as a picture.
 - **Adding to the log** takes photos, an optional note, or both. Photo dates fill in the entry's date. Photos from several days can become one entry per day, which is how a finished project gets imported.
+- **I made a choice** marks an entry as a decision: what you picked, why, and what else you thought about. A shared page collects them under "Why it's built this way".
+- A finished project asks **Did it work?** and **What would you do differently?** Both can wait, and both show on the shared page.
 - **Something went wrong** marks an entry as a problem. **I fixed it** adds the fix and links the two.
 - **Sharing** makes a separate public copy. Later edits stay private until you update the shared page. Stopping sharing deletes the public photos.
 - **See it as they will** shows the exact shared page before anyone else can. It prints as a short A4 summary.

@@ -11,27 +11,32 @@ import { Icon } from "./icons";
 import { Sheet } from "./sheet";
 
 const LIMIT = 15;
+type Note = { body: string; why: string; other: string };
+const blank: Note = { body: "", why: "", other: "" };
+const parts = ["body", "why", "other"] as const;
+const joined = (words: string[], gap = "\n\n") => words.filter((x) => x.trim()).join(gap);
 /** Each project keeps its own unfinished note on this device. */
 const draft = {
-  key: (project: string) => `logged-draft-${project}`,
-  read: (project: string) => { try { return localStorage.getItem(draft.key(project)) ?? ""; } catch { return ""; } }, // storage is off
-  write: (project: string, value: string) => { try { if (value) localStorage.setItem(draft.key(project), value); else localStorage.removeItem(draft.key(project)); } catch { /* storage is off */ } },
+  key: (project: string, part: keyof Note) => `logged-draft-${project}${part === "body" ? "" : `-${part}`}`,
+  read: (project: string): Note => { try { return Object.fromEntries(parts.map((x) => [x, localStorage.getItem(draft.key(project, x)) ?? ""])) as Note; } catch { return blank; } }, // storage is off
+  write: (project: string, note: Note) => { try { for (const x of parts) if (note[x]) localStorage.setItem(draft.key(project, x), note[x]); else localStorage.removeItem(draft.key(project, x)); } catch { /* storage is off */ } },
 };
 /** Photos picked but not saved, by project, so pressing the phone's Back by accident doesn't lose them. Gone once the app is closed. */
 const picked = new Map<string, { photos: ReadyPhoto[]; sent: Set<string> }>();
 const statusWord: Record<Status, string> = { building: "Building", paused: "Paused", idea: "Idea", done: "Done" };
 type Choice = { id: string; title: string; status: Status; path: string | null };
 
-export function AddForm({ start, projects, fixing, sketch, videos }: { videos: boolean; start: string; projects: Choice[]; fixing: { id: string; body: string } | null; sketch: boolean }) {
+export function AddForm({ start, projects, fixing, sketch, videos, choices }: { videos: boolean; choices: boolean; start: string; projects: Choice[]; fixing: { id: string; body: string } | null; sketch: boolean }) {
   const router = useRouter();
   const [project, setProject] = useState(projects.find((p) => p.id === start)!);
   const [choosing, setChoosing] = useState(false);
-  const [body, setBody] = useState("");
+  const [note, setNote] = useState(blank);
+  const { body } = note;
   const [photos, showPhotos] = useState<ReadyPhoto[]>(() => picked.get(start)?.photos ?? []);
   const [day, setDay] = useState("");
   const [dayTouched, setDayTouched] = useState(false);
   const [split, setSplit] = useState(true);
-  const [problem, setProblem] = useState(false);
+  const [kind, setKind] = useState<"update" | "problem" | "choice">("update");
   const [onlyMe, setOnlyMe] = useState(false);
   const [state, setState] = useState<"" | "reading" | "saving">("");
   const [progress, setProgress] = useState(0);
@@ -45,20 +50,30 @@ export function AddForm({ start, projects, fixing, sketch, videos }: { videos: b
     setDay(picked.get(start)?.photos[0]?.day ?? toDay(new Date()));
     try { // from when there was one note for every project
       const old = localStorage.getItem("logged-draft");
-      if (old && !draft.read(start)) draft.write(start, old);
+      if (old && !draft.read(start).body) draft.write(start, { ...draft.read(start), body: old });
       localStorage.removeItem("logged-draft");
     } catch { /* storage is off */ }
-    setBody(draft.read(start));
+    const kept = draft.read(start);
+    setNote(kept);
+    if (kept.why || kept.other) setKind("choice");
   }, [start]);
-  const write = (value: string) => { setBody(value); draft.write(project.id, value); };
+  const write = (next: Note) => { setNote(next); draft.write(project.id, next); };
+  const words = (part: keyof Note) => ({ value: note[part], onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => write({ ...note, [part]: e.target.value }) });
+  // Turning a choice back into something else moves its reasons into the note, so nothing you typed disappears.
+  const turn = (next: typeof kind) => {
+    if (kind === "choice" && (note.why || note.other)) write({ ...blank, body: joined([body, note.why, note.other], "\n") });
+    setKind(next);
+  };
   const setPhotos = (next: ReadyPhoto[], of = project.id) => {
     showPhotos(next);
     if (next.length) picked.set(of, { photos: next, sent: sent.current }); else picked.delete(of);
   };
   // What you've written and picked goes with you. Anything already waiting in the other project is added to it.
   const move = (to: Choice) => {
-    const both = [body, draft.read(to.id)].filter((x) => x.trim()).join("\n\n");
-    draft.write(project.id, ""); draft.write(to.id, both); setBody(both);
+    const there = draft.read(to.id);
+    const both = Object.fromEntries(parts.map((x) => [x, joined([note[x], there[x]])])) as Note;
+    draft.write(project.id, blank); draft.write(to.id, both); setNote(both);
+    if (both.why || both.other) setKind("choice");
     const waiting = picked.get(to.id)?.photos ?? [];
     picked.get(to.id)?.sent.forEach((x) => sent.current.add(x));
     picked.delete(project.id); setPhotos([...photos, ...waiting].slice(0, LIMIT), to.id);
@@ -66,9 +81,10 @@ export function AddForm({ start, projects, fixing, sketch, videos }: { videos: b
   };
 
   const days = [...new Set(photos.map((p) => p.day).filter((d) => d !== null))].sort();
-  const canSplit = days.length > 1 && !fixing && !problem;
+  const canSplit = days.length > 1 && !fixing && kind === "update";
   const splitting = canSplit && split;
-  const empty = !body.trim() && !photos.length;
+  const choice = kind === "choice" && !fixing;
+  const empty = !body.trim() && (choice || !photos.length);
   const back = `/projects/${start}`;
 
   async function pick(files: File[]) {
@@ -103,7 +119,7 @@ export function AddForm({ start, projects, fixing, sketch, videos }: { videos: b
       let left = photos;
       for (const [i, g] of groups.entries()) {
         const result = await addEntry(project.id, {
-          body: i === 0 ? body : "", day: g.day, kind: fixing ? "fix" : problem ? "problem" : "update", solves: fixing?.id ?? null, onlyMe, start: !sketch,
+          body: i === 0 ? body : "", day: g.day, kind: fixing ? "fix" : kind, why: note.why, other: note.other, solves: fixing?.id ?? null, onlyMe, start: !sketch,
           photos: g.photos.map((p) => ({ path: `${project.id}/${p.id}.jpg`, width: p.width, height: p.height, seconds: p.seconds })),
         });
         if ("error" in result) return fail(result.error + ".");
@@ -111,7 +127,7 @@ export function AddForm({ start, projects, fixing, sketch, videos }: { videos: b
         // Forget what is saved, so trying again never adds it twice.
         left = left.filter((p) => !g.photos.includes(p));
         setPhotos(left);
-        if (i === 0) write("");
+        if (i === 0) write(blank);
       }
     } catch {
       return fail("Check your connection.");
@@ -167,10 +183,16 @@ export function AddForm({ start, projects, fixing, sketch, videos }: { videos: b
         {state === "reading" && <p role="status" className="small mt-2">{part < 0 ? "Getting it ready" : `Making the video smaller, ${Math.round(part * 100)}%. Keep this page open.`}</p>}
         {photos.some((p) => p.cut) && <p className="small mt-2">Videos keep the first 30 seconds. For a longer one, put it on YouTube and add the link under Parts and links.</p>}
 
-        <label className="mt-6 block font-bold">{fixing ? "What did you do?" : problem ? "What went wrong?" : "What happened?"}
-          <textarea className="field mt-2 font-normal" rows={4} maxLength={5000} placeholder="A few words is plenty" value={body} onChange={(e) => write(e.target.value)} />
+        <label className="mt-6 block font-bold">{fixing ? "What did you do?" : choice ? "What did you choose?" : kind === "problem" ? "What went wrong?" : "What happened?"}
+          <textarea className="field mt-2 font-normal" rows={choice ? 2 : 4} maxLength={5000} placeholder="A few words is plenty" {...words("body")} />
         </label>
-        {!sketch && <div className="mt-4 flex flex-wrap gap-2.5">{!fixing && chip(problem, "Something went wrong", setProblem, "!border-fault !bg-fault !text-on")}{chip(onlyMe, "Only me", setOnlyMe, "!border-mat !bg-mat !text-on")}</div>}
+        {choice && (
+          <div className="mt-4 grid gap-4">
+            <label className="font-bold">Why?<textarea className="field mt-2 font-normal" rows={3} maxLength={2000} {...words("why")} /></label>
+            <label className="font-bold">What else did you think about?<textarea className="field mt-2 font-normal" rows={2} maxLength={2000} {...words("other")} /></label>
+          </div>
+        )}
+        {!sketch && <div className="mt-4 flex flex-wrap gap-2.5">{!fixing && chip(kind === "problem", "Something went wrong", (on) => turn(on ? "problem" : "update"), "!border-fault !bg-fault !text-on")}{!fixing && choices && chip(choice, "I made a choice", (on) => turn(on ? "choice" : "update"), "!border-mat !bg-mat !text-on")}{chip(onlyMe, "Only me", setOnlyMe, "!border-mat !bg-mat !text-on")}</div>}
 
         {canSplit && (
           <label className="mt-5 flex items-start justify-between gap-4 border-t border-line pt-4 leading-snug">
@@ -184,7 +206,7 @@ export function AddForm({ start, projects, fixing, sketch, videos }: { videos: b
             <input type="date" className="field !min-h-12 !w-auto !py-2" required max={toDay(new Date())} value={day} onChange={(e) => { setDay(e.target.value); setDayTouched(true); }} />
           </label>
         )}
-        {empty && <p className="mt-5 text-soft">A photo or a few words is enough. You don&rsquo;t need both.</p>}
+        {empty && <p className="mt-5 text-soft">{choice ? "Write what you chose. The reason is what people ask about later, so add it while you remember." : <>A photo or a few words is enough. You don&rsquo;t need both.</>}</p>}
         {error && <p role="alert" className="mt-4 font-semibold text-fault">{error}</p>}
       </main>
       <div className="bar"><div className="mx-auto max-w-lg sm:px-5">

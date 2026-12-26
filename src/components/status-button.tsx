@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { saveStatus } from "@/app/projects/actions";
 import type { Status } from "@/lib/types";
+import { FinishSheet } from "./finish";
 import { Icon } from "./icons";
 import { Problem, Saved, SavedAloud, SavedOr, useSave } from "./saved";
 import { Sheet } from "./sheet";
@@ -11,9 +12,10 @@ const choices: [Status, string, string][] = [
   ["paused", "Paused", "Set aside, coming back later"], ["done", "Done", "Finished"],
 ];
 
-/** `text` is a line under the name. Without it, this is the Stage box among the project's facts. */
-export function StatusButton({ project, status, text }: { project: string; status: Status; text?: string }) {
+/** `ask` opens the two finishing questions once you press Done. `text` is a line under the name. Without it, this is the Stage box among the project's facts. */
+export function StatusButton({ project, status, text, ask }: { project: string; status: Status; text?: string; ask: boolean }) {
   const [open, setOpen] = useState(false);
+  const [finished, setFinished] = useState(false);
   const save = useSave("stage");
   const name = choices.find(([value]) => value === status)![1];
   return (
@@ -26,7 +28,7 @@ export function StatusButton({ project, status, text }: { project: string; statu
           <div className="rows mt-2">
             {choices.map(([value, name, hint]) => (
               <button key={value} className="flex w-full items-center justify-between gap-4 py-3 leading-tight" aria-pressed={value === status} disabled={save.busy}
-                onClick={() => save.run(() => saveStatus(project, value), () => setOpen(false))}>
+                onClick={() => save.run(() => saveStatus(project, value), () => { setOpen(false); setFinished(value === "done" && status !== "done" && ask); })}>
                 <span><span className="block font-bold">{name}</span><span className="small">{hint}</span></span>
                 {value === status && <Icon name="check" width={3} className="text-mat" />}
               </button>
@@ -35,6 +37,7 @@ export function StatusButton({ project, status, text }: { project: string; statu
           <Problem save={save} tap className="mt-3" />
         </Sheet>
       )}
+      {finished && <FinishSheet project={project} title="Finished. How did it go?" result="" lesson="" onClose={() => setFinished(false)} />}
     </>
   );
 }

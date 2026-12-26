@@ -219,6 +219,42 @@ try {
     assert.equal(await entries.count(), before);
   });
 
+  await step("write down a choice and why, without losing any of it", async () => {
+    const add = () => page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Add to log" }).click();
+    await add();
+    await page.getByRole("button", { name: "I made a choice" }).click();
+    assert.ok(await page.getByRole("button", { name: "Save", exact: true }).isDisabled());
+    await page.getByLabel("What did you choose?").fill("PETG for the arm");
+    await page.getByLabel("Why?").fill("PLA went soft next to the motor.");
+    await page.getByLabel("What else did you think about?").fill("Aluminium, but I can't cut it at home.");
+    await shot("51-choice", false);
+    await page.goBack(); // by accident
+    await page.getByRole("heading", { name: "RC desk arm" }).waitFor();
+    await add();
+    await page.waitForFunction(() => [...document.querySelectorAll("textarea")].map((t) => t.value).includes("PLA went soft next to the motor."));
+    // Not a choice after all: the reasons move into the note.
+    await page.getByRole("button", { name: "I made a choice" }).click();
+    assert.equal(await page.getByLabel("What happened?").inputValue(), "PETG for the arm\nPLA went soft next to the motor.\nAluminium, but I can't cut it at home.");
+    await page.getByLabel("What happened?").fill("PETG for the arm");
+    await page.getByRole("button", { name: "I made a choice" }).click();
+    await page.getByLabel("Why?").fill("PLA went soft next to the motor.");
+    await page.getByLabel("What else did you think about?").fill("Aluminium.");
+    await save();
+    await page.getByRole("button", { name: "Not yet, keep it next" }).click();
+    const row = page.locator("li[id^=entry-]", { hasText: "Made a choice" });
+    await row.getByText("Why: PLA went soft").waitFor();
+    await row.getByRole("button", { name: /Change entry/ }).click();
+    await page.getByRole("button", { name: /^Words and date/ }).click();
+    await page.getByLabel("What else did you think about?").fill("Aluminium, but I can't cut it at home.");
+    await save();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await row.getByText("Also thought about: Aluminium, but I can't cut it at home.").waitFor();
+    await add();
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByLabel("What happened?").inputValue(), "", "nothing left over from the last one");
+    await go(`/projects/${project}`);
+  });
+
   await step("change the cover, and add, replace and remove photos", async () => {
     await go(`/projects/${project}`);
     const q = async (sql) => (await local.db.query(sql, [project])).rows;
@@ -396,6 +432,8 @@ try {
     await visitor.goto(shared);
     await visitor.getByRole("heading", { name: "RC desk arm" }).waitFor();
     await visitor.getByText("Test Student").waitFor();
+    await visitor.getByRole("heading", { name: "Why it\u2019s built this way" }).waitFor();
+    await visitor.getByText("Why: PLA went soft next to the motor.").first().waitFor();
     const html = await visitor.content();
     for (const hidden of ["door code", "RM12", "owner@example.com", "Blue box", "Paint it orange", "Bigger battery"]) assert.ok(!html.includes(hidden), hidden);
     await visitor.evaluate(async () => { for (const i of document.images) { i.loading = "eager"; await i.decode(); } });
@@ -616,6 +654,38 @@ try {
     await save();
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await page.getByRole("button", { name: /Stage.*Done/ }).waitFor();
+    // A finished project asks how it went. It can wait, and it asks by itself when you press Done.
+    await page.getByRole("button", { name: /How did it go/ }).waitFor();
+    const stage = async (name) => { await page.getByRole("button", { name: /^Stage/ }).click(); await page.getByRole("dialog").getByRole("button", { name }).click(); };
+    await stage(/^Building/);
+    await page.getByRole("button", { name: /Stage.*Building/ }).waitFor();
+    await stage(/^Done/);
+    await page.getByRole("dialog", { name: "Finished. How did it go?" }).waitFor();
+    await page.getByLabel(/Did it work/).fill("Yes, it ran for 6 hours.");
+    await page.getByLabel(/What would you do differently/).fill("Use a bigger heat sink.");
+    await page.waitForTimeout(300);
+    await shot("52-finish", false);
+    await save();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await page.getByText("Did it work? Yes, it ran for 6 hours.").waitFor();
+    await shot("53-how-it-went");
+    await stage(/^Building/);
+    await page.getByRole("button", { name: /Stage.*Building/ }).waitFor();
+    await stage(/^Done/);
+    await page.getByRole("button", { name: /Stage.*Done/ }).waitFor();
+    assert.equal(await page.getByRole("dialog").count(), 0, "answered already, so it doesn't ask again");
+    // Before 0007_choices.sql has been run, neither is offered and the rest works.
+    const names = (a, b) => local.db.exec(`alter table public.entries rename column why${a} to why${b}; alter table public.projects rename column result${a} to result${b}; alter table public.projects rename column lesson${a} to lesson${b}`);
+    await names("", "_later");
+    await page.reload();
+    await page.getByRole("heading", { name: "Bench lamp" }).waitFor();
+    assert.equal(await page.getByText("How it went").count() + await page.getByText("How did it go").count(), 0);
+    await page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Add to log" }).click();
+    await page.getByRole("button", { name: "Something went wrong" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "I made a choice" }).count(), 0);
+    await go("/search?q=lamp");
+    await page.getByRole("link", { name: "Bench lamp" }).first().waitFor();
+    await names("_later", "");
   });
 
   await step("the phone shows one group at a time, and home is always one tap away", async () => {
@@ -710,7 +780,7 @@ try {
     await offline(false);
     await page.getByRole("button", { name: "Try again" }).click();
     await savedAt("Steps").waitFor({ state: "attached" });
-    assert.notEqual(await tick.getAttribute("aria-checked"), was);
+    await page.waitForFunction((v) => [...document.querySelectorAll("[role=checkbox]")].at(-1).ariaChecked !== v, was);
     await tick.click();
     await page.waitForFunction((v) => [...document.querySelectorAll("[role=checkbox]")].at(-1).ariaChecked === v, was);
     // The next step, a new project and a deletion, all with no signal

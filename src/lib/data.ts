@@ -55,6 +55,9 @@ export const getBin = cache(async () => {
 /** Videos are offered once 0005_videos.sql has been run. Until then everything else still works. */
 export const canAddVideos = cache(async () => !(await (await serverClient()).from("media").select("seconds").limit(1)).error);
 
+/** Choices are offered once 0007_choices.sql has been run. */
+export const canAddChoices = cache(async () => !(await (await serverClient()).from("entries").select("why").limit(1)).error);
+
 /** When a project began and was last worked on, from its log. */
 export function span(project: Pick<Project, "id" | "created_at">, entries: Pick<Entry, "project_id" | "happened_on">[]) {
   const created = dayOf(project.created_at);

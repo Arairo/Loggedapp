@@ -198,6 +198,31 @@ test("stopped and expired links don't work", async () => {
   expect((await one(out, "select peek_invite($1) as p", [old])).p).toBeNull();
 });
 
+test("a choice keeps its reasons, follows the same privacy, and reaches the shared page", async () => {
+  const keep = P;
+  P = (await one(own, "insert into projects (title) values ('Kiln') returning id")).id;
+  await as(mem, "select join_project($1)", [await invite()]);
+  const make = (who: string, body: string, secret: boolean) => one(who, "select add_entry($1,$2,'choice','2026-12-01',null,'[]',$3,true,' it is lighter ','wood') as id", [P, body, secret]).then((r) => r.id);
+  const id = await make(own, "aluminium", false);
+  await make(own, "secret alloy", true);
+  await no(out, "select add_entry($1,'x','choice','2026-12-01',null,'[]',false,true,'y','z')", [P]);
+  await no(null, "select add_entry($1,'x','choice','2026-12-01',null,'[]',false,true,'y','z')", [P]);
+  await no(own, "select add_entry($1,'x','nonsense','2026-12-01',null,'[]')", [P]);
+  expect(await as(mem, "select body, why, other from entries where project_id = $1", [P])).toEqual([{ body: "aluminium", why: "it is lighter", other: "wood" }]);
+  await no(out, "select why from entries where project_id = $1", [P]);
+  for (const who of [mem, out, null]) await no(who, "update entries set why = 'x' where id = $1 returning 1", [id]);
+  expect((await as(own, "update entries set why = 'cheaper' where id = $1 returning 1", [id])).length).toBe(1);
+  // Anyone in the team can say how it went, nobody else can.
+  for (const who of [out, null]) await no(who, "update projects set result = 'x', lesson = 'x' where id = $1 returning 1", [P]);
+  expect((await as(mem, "update projects set result = 'held 1200 degrees', lesson = 'thicker walls' where id = $1 returning 1", [P])).length).toBe(1);
+  const slug = (await one(own, "select share_project($1,$2) as s", [P, u()])).s;
+  const page = (await one(null, "select get_shared_project($1) as p", [slug])).p;
+  expect(page).toMatchObject({ result: "held 1200 degrees", lesson: "thicker walls", entries: [{ kind: "choice", body: "aluminium", why: "cheaper", other: "wood" }] });
+  expect(JSON.stringify(page)).not.toContain("secret alloy");
+  await bin(own, P);
+  P = keep;
+});
+
 test("a deleted project is hidden from everyone, and only its owner can bring it back", async () => {
   const keep = P;
   P = (await one(own, "insert into projects (title) values ('Boat') returning id")).id;

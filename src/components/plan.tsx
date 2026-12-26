@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { startTransition, useRef, useState } from "react";
 import { addStep, claimStep, removeItem, savePlan, setNext, tickStep } from "@/app/projects/actions";
 import type { Step, Team } from "@/lib/types";
 import { ConfirmButton } from "./confirm-button";
@@ -39,8 +39,8 @@ export function Steps({ project, steps, next, team }: { project: string; steps: 
   const toggle = (s: Step) => {
     const done = !isDone(s);
     setFlip((f) => ({ ...f, [s.id]: done }));
-    // Whatever happens, the tick ends up showing what is really kept.
-    run(async () => { try { return await tickStep(project, s.id, done); } finally { setFlip(({ [s.id]: _, ...rest }) => rest); } }, undefined, { key: s.id });
+    // Whatever happens, the tick ends up showing what is really kept. In a transition, so it lets go together with the fresh page and never flicks back.
+    run(async () => { try { return await tickStep(project, s.id, done); } finally { startTransition(() => setFlip(({ [s.id]: _, ...rest }) => rest)); } }, undefined, { key: s.id });
   };
   return (
     <section className="xl:row-span-2">

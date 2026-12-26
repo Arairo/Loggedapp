@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Dock } from "@/components/header";
 import { Icon, Tick } from "@/components/icons";
+import { HowItWent } from "@/components/finish";
 import { Log } from "@/components/log";
 import { NextStep, SavedSheet } from "@/components/next-step";
 import { PartRow } from "@/components/part-row";
@@ -98,6 +99,7 @@ export default async function Page({ params, searchParams }: Props) {
           </div>
           <div className="mt-6">
             {welcome}
+            {p.status === "done" && p.result !== undefined && <HowItWent project={id} result={p.result} lesson={p.lesson ?? ""} />}
             {p.status !== "done" && <NextStep key={p.next_step} project={id} next={p.next_step} doer={doer} waiting={waiting.filter((w) => w !== p.next_step)} first={!log.length && !steps.length} />}
             {log.length > 0 && (
               <div className="grid grid-cols-[1rem_minmax(0,1fr)] gap-4 pb-6 lg:hidden">
