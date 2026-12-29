@@ -14,7 +14,7 @@ import { canAddVideos, getProject } from "@/lib/data";
 import { must, serverClient } from "@/lib/supabase/server";
 import type { LogEntry, Part, Step } from "@/lib/types";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; joined?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; joined?: string; past?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: (await getProject((await params).id)).project.title };
@@ -41,6 +41,8 @@ export default async function Page({ params, searchParams }: Props) {
   const doing = steps.find((s) => !s.done && s.name === p.next_step && s.claimed_by)?.claimed_by;
   const doer = doing && doing !== team.me ? team.people.find((x) => x.user_id === doing)?.name || "A teammate" : "";
   const welcome = (await searchParams).joined === "1" && !team.mine && <p role="status" className="mb-5 rounded-photo bg-mat-wash px-4 py-3 leading-snug"><b>You&rsquo;re in.</b> Add your first photo or note whenever you like.</p>;
+
+  const addPast = <Link href={`/add/past?project=${id}`} className="act relative">Add past days<Wait /></Link>;
 
   if (p.status === "idea") {
     return (
@@ -101,18 +103,19 @@ export default async function Page({ params, searchParams }: Props) {
             {welcome}
             {p.status === "done" && p.result !== undefined && <HowItWent project={id} result={p.result} lesson={p.lesson ?? ""} />}
             {p.status !== "done" && <NextStep key={p.next_step} project={id} next={p.next_step} doer={doer} waiting={waiting.filter((w) => w !== p.next_step)} first={!log.length && !steps.length} />}
-            {log.length > 0 && (
-              <div className="grid grid-cols-[1rem_minmax(0,1fr)] gap-4 pb-6 lg:hidden">
-                <span className="relative" aria-hidden="true"><span className="absolute -bottom-6 left-[7px] top-0 border-l-2 border-dashed border-dash" /></span>
-                <Link href={`/add?project=${id}`} className="btn btn-main relative overflow-hidden">Add to log<Wait /></Link>
+            <div className="grid grid-cols-[1rem_minmax(0,1fr)] gap-4 pb-4">
+              <span className="relative" aria-hidden="true"><span className="absolute -bottom-4 left-[7px] top-0 border-l-2 border-dashed border-dash" /></span>
+              <div>
+                {log.length > 0 && <Link href={`/add?project=${id}`} className="btn btn-main relative w-full overflow-hidden lg:!hidden">Add to log<Wait /></Link>}
+                {addPast}
               </div>
-            )}
+            </div>
             {list}
           </div>
         </div>
       </main>
       <Dock project={id} />
-      {saved.length > 0 && <SavedSheet project={id} entries={saved} next={p.next_step} waiting={waiting} ask={p.status !== "done" && !doer} />}
+      {saved.length > 0 && <SavedSheet project={id} entries={saved} next={p.next_step} waiting={waiting} ask={p.status !== "done" && !doer} past={(await searchParams).past === "1"} />}
     </>
   );
 }

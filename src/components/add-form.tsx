@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { addEntry } from "@/app/projects/actions";
@@ -6,9 +7,13 @@ import { showLong, toDay } from "@/lib/dates";
 import { photoUrl, smallPath } from "@/lib/paths";
 import type { ReadyPhoto } from "@/lib/photos";
 import type { Status } from "@/lib/types";
+import { past, picked, sortIntoDays } from "@/lib/unsaved";
 import { PlayBadge } from "./clip";
 import { Icon } from "./icons";
+import { Leaving } from "./leaving";
 import { Sheet } from "./sheet";
+import { Wait } from "./wait";
+import { When } from "./when";
 
 const LIMIT = 15;
 type Note = { body: string; why: string; other: string };
@@ -21,8 +26,6 @@ const draft = {
   read: (project: string): Note => { try { return Object.fromEntries(parts.map((x) => [x, localStorage.getItem(draft.key(project, x)) ?? ""])) as Note; } catch { return blank; } }, // storage is off
   write: (project: string, note: Note) => { try { for (const x of parts) if (note[x]) localStorage.setItem(draft.key(project, x), note[x]); else localStorage.removeItem(draft.key(project, x)); } catch { /* storage is off */ } },
 };
-/** Photos picked but not saved, by project, so pressing the phone's Back by accident doesn't lose them. Gone once the app is closed. */
-const picked = new Map<string, { photos: ReadyPhoto[]; sent: Set<string> }>();
 const statusWord: Record<Status, string> = { building: "Building", paused: "Paused", idea: "Idea", done: "Done" };
 type Choice = { id: string; title: string; status: Status; path: string | null };
 
@@ -84,6 +87,16 @@ export function AddForm({ start, projects, fixing, sketch, videos, choices }: { 
   const canSplit = days.length > 1 && !fixing && kind === "update";
   const splitting = canSplit && split;
   const choice = kind === "choice" && !fixing;
+  // Hands everything over to the page for several days, with your note on the first one.
+  const writeEach = () => {
+    const kept = past.read(project.id);
+    const next = sortIntoDays(kept.days, photos), first = next.find((d) => d.photos.some((p) => photos.includes(p)));
+    if (first) first.note = joined([first.note, body]);
+    sent.current.forEach((x) => kept.sent.add(x));
+    past.write(project.id, next, kept.sent);
+    setPhotos([]); write(blank);
+    router.push(`/add/past?project=${project.id}`);
+  };
   const empty = !body.trim() && (choice || !photos.length);
   const back = `/projects/${start}`;
 
@@ -97,7 +110,8 @@ export function AddForm({ start, projects, fixing, sketch, videos, choices }: { 
     const ready: ReadyPhoto[] = [];
     const unread: string[] = [];
     for (const file of images.slice(0, room)) {
-      try { ready.push(await prepareFile(file, setPart)); } catch { unread.push(cantOpen(file)); }
+      // A guessed day only counts on Add past days, where you see every date. Here it could quietly move today's entry.
+      try { const p = await prepareFile(file, setPart); ready.push(p.guess ? { ...p, day: null } : p); } catch { unread.push(cantOpen(file)); }
       setPart(-1);
     }
     const all = [...photos, ...ready].sort((a, b) => (a.day ?? "9999").localeCompare(b.day ?? "9999"));
@@ -133,7 +147,7 @@ export function AddForm({ start, projects, fixing, sketch, videos, choices }: { 
       return fail("Check your connection.");
     }
     for (const p of photos) URL.revokeObjectURL(p.preview);
-    router.replace(`/projects/${project.id}?saved=${savedIds.current.join(",")}`);
+    router.replace(`/projects/${project.id}?saved=${savedIds.current.join(",")}${dayTouched && day < toDay(new Date(Date.now() - 864e5)) ? "&past=1" : ""}`);
   }
 
   const picker = (label: React.ReactNode, camera: "" | "photo" | "video", className: string) => (
@@ -183,6 +197,17 @@ export function AddForm({ start, projects, fixing, sketch, videos, choices }: { 
         {state === "reading" && <p role="status" className="small mt-2">{part < 0 ? "Getting it ready" : `Making the video smaller, ${Math.round(part * 100)}%. Keep this page open.`}</p>}
         {photos.some((p) => p.cut) && <p className="small mt-2">Videos keep the first 30 seconds. For a longer one, put it on YouTube and add the link under Parts and links.</p>}
 
+        {!splitting && <When day={day} hint={dayTouched || !photos.length ? undefined : photos[0].day ? "Taken from the photos" : undefined} onPick={(d) => { setDay(d); setDayTouched(true); }} />}
+        {canSplit && (
+          <div className="mt-5 border-y border-line py-4 leading-snug">
+            <label className="flex items-start justify-between gap-4">
+              <span><span className="font-semibold">Make one entry per day</span><span className="small block">These photos are from {days.length} days.{body.trim() && split ? " Your note goes on the first one." : ""}</span></span>
+              <input type="checkbox" className="size-6 flex-none accent-mat" checked={split} onChange={(e) => setSplit(e.target.checked)} />
+            </label>
+            {split && <button type="button" className="act -mb-2" disabled={state !== ""} onClick={writeEach}>Write something for each day</button>}
+          </div>
+        )}
+
         <label className="mt-6 block font-bold">{fixing ? "What did you do?" : choice ? "What did you choose?" : kind === "problem" ? "What went wrong?" : "What happened?"}
           <textarea className="field mt-2 font-normal" rows={choice ? 2 : 4} maxLength={5000} placeholder="A few words is plenty" {...words("body")} />
         </label>
@@ -194,19 +219,8 @@ export function AddForm({ start, projects, fixing, sketch, videos, choices }: { 
         )}
         {!sketch && <div className="mt-4 flex flex-wrap gap-2.5">{!fixing && chip(kind === "problem", "Something went wrong", (on) => turn(on ? "problem" : "update"), "!border-fault !bg-fault !text-on")}{!fixing && choices && chip(choice, "I made a choice", (on) => turn(on ? "choice" : "update"), "!border-mat !bg-mat !text-on")}{chip(onlyMe, "Only me", setOnlyMe, "!border-mat !bg-mat !text-on")}</div>}
 
-        {canSplit && (
-          <label className="mt-5 flex items-start justify-between gap-4 border-t border-line pt-4 leading-snug">
-            <span><span className="font-semibold">Make one entry per day</span><span className="small block">These photos are from {days.length} days.{body.trim() && split ? " Your note goes on the first one." : ""}</span></span>
-            <input type="checkbox" className="size-6 flex-none accent-mat" checked={split} onChange={(e) => setSplit(e.target.checked)} />
-          </label>
-        )}
-        {!splitting && (photos.length > 0 || body.trim() !== "") && (
-          <label className="mt-5 flex items-center justify-between gap-4 border-t border-line pt-4">
-            <span className="leading-tight"><span className="font-semibold">Date</span>{!dayTouched && photos[0]?.day && <span className="small block">Taken from the photos</span>}</span>
-            <input type="date" className="field !min-h-12 !w-auto !py-2" required max={toDay(new Date())} value={day} onChange={(e) => { setDay(e.target.value); setDayTouched(true); }} />
-          </label>
-        )}
         {empty && <p className="mt-5 text-soft">{choice ? "Write what you chose. The reason is what people ask about later, so add it while you remember." : <>A photo or a few words is enough. You don&rsquo;t need both.</>}</p>}
+        {empty && !fixing && !sketch && <p className="mt-4 border-t border-line pt-3"><span className="text-soft">Behind on this project?</span> <Link href={`/add/past?project=${project.id}`} className="act relative">Add past days<Wait /></Link></p>}
         {error && <p role="alert" className="mt-4 font-semibold text-fault">{error}</p>}
       </main>
       <div className="bar"><div className="mx-auto max-w-lg sm:px-5">
@@ -226,12 +240,7 @@ export function AddForm({ start, projects, fixing, sketch, videos, choices }: { 
           </div>
         </Sheet>
       )}
-      {leaving && (
-        <Sheet title="Leave without saving?" onClose={() => setLeaving(false)}>
-          <p className="mt-1">The photos you picked won&rsquo;t be added. Your note stays here for next time.</p>
-          <div className="mt-4 grid gap-2.5"><button type="button" className="btn btn-main btn-big" onClick={() => setLeaving(false)}>Keep going</button><button type="button" className="btn" onClick={() => { setPhotos([]); router.push(back); }}>Leave</button></div>
-        </Sheet>
-      )}
+      {leaving && <Leaving words="The photos you picked won't be added. Your note stays here for next time." onStay={() => setLeaving(false)} onLeave={() => { setPhotos([]); router.push(back); }} />}
     </form>
   );
 }

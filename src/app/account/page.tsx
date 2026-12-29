@@ -58,6 +58,7 @@ export default async function Page() {
         </section>
         <div className="mt-6 flex flex-wrap items-start justify-between gap-x-6 border-t border-line pt-2">
           <Link href="/guide" className="act !text-ink">How Logged works</Link>
+          <Link href="/?intro=1" className="act !text-ink">See the quick intro</Link>
           <Link href="/privacy" className="act !text-ink">Privacy</Link>
           <form action={signOut}><button className="act !text-ink">Sign out</button></form>
         </div>

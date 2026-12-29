@@ -49,7 +49,7 @@ export async function createProject(form: FormData): Promise<Result> {
   if (error) return `Not saved. ${error.message}`;
   revalidatePath("/", "layout");
   // A finished project starts with its photos.
-  redirect(status === "done" ? `/add?project=${data.id}` : `/projects/${data.id}`);
+  redirect(status === "done" ? `/add/past?project=${data.id}` : `/projects/${data.id}`);
 }
 
 const editable = ["title", "summary", "my_part", "team_part"] as const;

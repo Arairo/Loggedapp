@@ -1,14 +1,14 @@
 import Compressor from "compressorjs";
 import exifr from "exifr";
-import { toDay } from "./dates";
+import { guessDay, toDay } from "./dates";
 
-export type ReadyPhoto = { id: string; day: string | null; big: Blob; small: Blob; width: number; height: number; preview: string; clip?: Blob; seconds?: number; cut?: boolean };
+export type ReadyPhoto = { id: string; day: string | null; /** The day came from the file, not from the camera. */ guess?: boolean; big: Blob; small: Blob; width: number; height: number; preview: string; clip?: Blob; seconds?: number; cut?: boolean };
 
 async function readDay(file: File) {
   try {
     const tags = await exifr.parse(file, ["DateTimeOriginal", "CreateDate"]);
     const taken = tags?.DateTimeOriginal ?? tags?.CreateDate;
-    return taken instanceof Date && !Number.isNaN(+taken) ? toDay(taken) : null;
+    return taken instanceof Date && !Number.isNaN(+taken) && toDay(taken) <= toDay(new Date()) ? toDay(taken) : null;
   } catch {
     return null;
   }
@@ -34,7 +34,10 @@ export async function preparePhoto(file: File): Promise<ReadyPhoto> {
 
 /** A photo or a video, whichever it is. */
 export async function prepareFile(file: File, progress?: (part: number) => void) {
-  return file.type.startsWith("video/") ? (await import("./videos")).prepareVideo(file, progress) : preparePhoto(file);
+  const ready = await (file.type.startsWith("video/") ? (await import("./videos")).prepareVideo(file, progress) : preparePhoto(file));
+  if (ready.day) return ready;
+  const day = guessDay(file);
+  return day ? { ...ready, day, guess: true } : ready;
 }
 export const cantOpen = (file: File) => !file.type.startsWith("video/") ? "That photo couldn't be opened. Use JPEG, PNG or WebP."
   : typeof VideoEncoder === "undefined" ? "This browser can't get videos ready. Update it, or use Chrome." : "That video couldn't be opened. Try another one, or put it on YouTube and add the link under Parts and links.";

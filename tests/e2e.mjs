@@ -24,7 +24,7 @@ const newPage = async (options) => {
   const page = await (await browser.newContext(options)).newPage();
   page.setDefaultTimeout(10_000);
   page.on("pageerror", (e) => faults.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error" && !/status of (503|404|403|400)|ERR_INTERNET_DISCONNECTED/.test(m.text())) faults.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !/status of (503|404|403|400)|ERR_INTERNET_DISCONNECTED|ERR_FAILED/.test(m.text())) faults.push(m.text()); });
   return page;
 };
 const signIn = async (page, email) => {
@@ -111,16 +111,43 @@ try {
     await shot("02-setup");
     await page.getByRole("button", { name: "Save and start" }).click();
     await page.waitForURL(base + "/projects/new"); // where they were heading before signing in
-    await go("/");
-    await page.getByText("Already finished something?").waitFor();
+  });
+
+  await step("the app opens on home, with a short opening and an intro you can skip", async () => {
+    // Opening the app again starts a new session.
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto(base, { waitUntil: "commit" });
+    await page.locator(".opening").waitFor();
+    await page.waitForTimeout(350);
+    await shot("60-opening", false);
+    const intro = page.getByRole("dialog", { name: "A quick look at Logged" });
+    await intro.waitFor();
+    assert.ok(!(await page.locator(".opening").isVisible()), "the opening has gone");
+    await page.waitForTimeout(300);
+    await shot("61-intro-1", false);
+    await intro.getByRole("button", { name: "Next" }).click();
+    await page.waitForTimeout(300);
+    await shot("61-intro-2", false);
+    await intro.getByRole("button", { name: "Next" }).click();
+    await page.waitForTimeout(300);
+    await shot("61-intro-3", false);
+    await intro.getByRole("button", { name: "Look around first" }).click();
+    await page.getByRole("heading", { name: "Your projects" }).waitFor();
+    await page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Projects" }).waitFor();
     await shot("02-first-time");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await shot("02-first-time-dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.reload();
+    await page.getByRole("heading", { name: "Your projects" }).waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(await page.getByRole("dialog").count(), 0, "the intro shows once");
+    assert.ok(!(await page.locator(".opening").isVisible()), "the opening plays once each time the app is opened");
   });
 
   await step("start a project from the empty home page", async () => {
+    await page.getByRole("link", { name: /Start your first project/ }).click();
     await page.getByLabel("What are you building?").fill("RC desk arm");
-    await page.getByRole("button", { name: "Start this project" }).click();
-    await page.getByRole("button", { name: "Create project" }).waitFor();
-    assert.equal(await page.getByLabel("What are you building?").inputValue(), "RC desk arm");
     await shot("03-new-project");
     await page.getByRole("button", { name: "Create project" }).click();
     await page.waitForURL(/projects\/[0-9a-f-]{36}/);
@@ -208,6 +235,7 @@ try {
     await page.getByRole("button", { name: "Not yet, keep it next" }).click();
     await page.getByText("For: The gripper slips").waitFor();
     assert.equal(await page.getByRole("link", { name: "I fixed it" }).count(), 0);
+    assert.equal((await local.db.query("select count(*)::int n from entries e join entries p on p.id = e.solves_id where e.happened_on < p.happened_on")).rows[0].n, 0, "a photo with no date never puts the fix before the problem");
     const before = await entries.count();
     await page.getByRole("navigation", { name: "Go to" }).getByRole("link", { name: "Add to log" }).click();
     await page.getByLabel("What happened?").fill("Wrong project, oops.");
@@ -252,6 +280,84 @@ try {
     await add();
     await page.waitForTimeout(300);
     assert.equal(await page.getByLabel("What happened?").inputValue(), "", "nothing left over from the last one");
+    await go(`/projects/${project}`);
+  });
+
+  await step("log something from an older day, and catch up on several at once", async () => {
+    const q = async (sql) => (await local.db.query(sql, [project])).rows;
+    const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const start = (await q("select count(*)::int n from entries where project_id = $1"))[0].n;
+    // One older day. The date is in sight before anything is typed.
+    await go(`/add?project=${project}`);
+    await page.getByRole("button", { name: "Today", pressed: true }).waitFor();
+    await page.getByRole("button", { name: "Yesterday" }).click();
+    await page.getByLabel("Date", { exact: true }).fill(day(9));
+    await page.getByLabel("What happened?").fill("Bought the motors.");
+    await shot("62-older-day");
+    await save();
+    await page.getByRole("dialog", { name: "Saved" }).waitFor();
+    assert.equal(await page.getByText("Did you finish this one?").count(), 0, "it doesn't ask what's next about an old day");
+    await page.waitForTimeout(600);
+    await shot("63-older-saved", false);
+    assert.equal((await q("select happened_on::text d from entries where project_id = $1 and body = 'Bought the motors.'"))[0].d, day(9));
+    // Several at once: photos fall into days, WhatsApp names give a date, and a day can have no photos.
+    await page.getByRole("button", { name: "Add past days" }).click();
+    await page.waitForURL(/\/add\/past/);
+    await page.getByRole("button", { name: "Add a day without photos" }).waitFor();
+    await shot("64-past-empty");
+    const chat = { name: `IMG-${day(20).replaceAll("-", "")}-WA0003.jpg`, mimeType: "image/jpeg", buffer: readFileSync(fixtures[3]) };
+    await page.getByLabel("Choose photos").setInputFiles(chat);
+    await page.getByText("Worked out from the file").waitFor();
+    await page.getByLabel("Choose more photos").setInputFiles(fixtures.slice(0, 3));
+    await page.locator("main ol > li").nth(2).waitFor();
+    await page.getByRole("button", { name: "Add a day without photos" }).click();
+    const cards = page.locator("main ol > li");
+    assert.equal(await cards.count(), 4);
+    await cards.nth(0).getByRole("textbox", { name: /What happened/ }).fill("First joint printed.");
+    await cards.nth(3).getByRole("textbox", { name: /What happened/ }).fill("Sketched the gripper at home.");
+    await page.getByRole("button", { name: "Save 4 days" }).click();
+    await page.getByText("Pick the date first.").waitFor(); // never guesses a day for you
+    await shot("65-past-days");
+    // Leaving by accident keeps it all.
+    await page.goBack();
+    await page.getByRole("heading", { name: "RC desk arm" }).waitFor();
+    await page.goForward();
+    await cards.nth(3).waitFor();
+    await cards.nth(3).getByLabel("Pick the date").fill(day(30));
+    // The signal drops half way. What was saved isn't saved twice.
+    let calls = 0;
+    await page.route(/\/add\/past/, (r) => r.request().method() === "POST" && ++calls === 3 ? r.abort() : r.continue());
+    await page.getByRole("button", { name: "Save 4 days" }).click();
+    await page.getByText(/Not all saved yet/).waitFor();
+    assert.equal(await cards.count(), 2);
+    await page.unroute(/\/add\/past/);
+    await page.getByRole("button", { name: "Save 2 days" }).click();
+    await page.getByRole("dialog", { name: "Saved 4 entries" }).waitFor();
+    await page.waitForTimeout(600);
+    await shot("66-past-saved", false);
+    assert.equal((await q("select count(*)::int n from entries where project_id = $1"))[0].n, start + 5);
+    assert.equal((await q("select happened_on::text d from entries where project_id = $1 and body like 'Sketched the gripper%'"))[0].d, day(30));
+    await page.getByRole("button", { name: "Undo these 4 entries" }).click();
+    await page.getByText("Take these entries out again?").waitFor();
+    await page.waitForTimeout(800);
+    await page.getByRole("button", { name: "Undo these 4 entries" }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.equal((await q("select count(*)::int n from entries where project_id = $1"))[0].n, start + 1);
+    await local.db.query("delete from entries where project_id = $1 and body = 'Bought the motors.'", [project]);
+    // Words survive closing the app. Photos picked on the ordinary page move across with the note.
+    await go(`/add?project=${project}`);
+    await page.getByLabel("Choose photos").setInputFiles(fixtures.slice(0, 3));
+    await page.getByLabel("What happened?").fill("Two days of printing.");
+    await page.getByRole("button", { name: "Write something for each day" }).click();
+    await cards.nth(1).waitFor();
+    assert.equal(await cards.nth(0).getByRole("textbox", { name: /What happened/ }).inputValue(), "Two days of printing.");
+    await page.reload();
+    await cards.nth(0).waitFor();
+    assert.equal(await cards.nth(0).getByRole("textbox", { name: /What happened/ }).inputValue(), "Two days of printing.");
+    await cards.nth(0).getByRole("button", { name: "Leave this day out" }).click();
+    await page.waitForTimeout(800);
+    await cards.nth(0).getByRole("button", { name: "Leave this day out" }).click();
+    await cards.nth(0).waitFor({ state: "detached" });
     await go(`/projects/${project}`);
   });
 
@@ -499,11 +605,19 @@ try {
     await quick.getByRole("button", { name: "Sign in", exact: true }).click();
     await quick.getByLabel(/Your name/).fill("Aina");
     await quick.getByRole("button", { name: "Save and start" }).click();
+    await quick.getByRole("button", { name: "Skip" }).waitFor();
+    await quick.waitForTimeout(300);
+    await quick.screenshot({ path: `${shots}/61-intro-laptop.png` });
+    await quick.getByRole("button", { name: "Skip" }).click();
+    await quick.screenshot({ path: `${shots}/02-first-time-laptop.png` });
+    await quick.getByRole("link", { name: /Start your first project/ }).click();
     await quick.getByLabel("What are you building?").fill("Team rover");
-    await quick.getByRole("button", { name: "Start this project" }).click();
     await quick.getByRole("button", { name: "Create project" }).click();
     await quick.waitForURL(/projects\/[0-9a-f-]{36}/);
     const id = quick.url().split("/").at(-1), at = `${base}/projects/${id}`;
+    await quick.getByRole("link", { name: "Add past days" }).waitFor();
+    await quick.waitForTimeout(400);
+    await quick.screenshot({ path: `${shots}/67-new-project-laptop.png` });
     const log = async (p, words, { photo, onlyMe } = {}) => {
       await p.goto(`${base}/add?project=${id}`);
       await p.getByLabel("What happened?").fill(words);
@@ -649,9 +763,10 @@ try {
     await page.getByRole("button", { name: "Paused" }).click();
     await page.getByRole("button", { name: /Paused, last touched/ }).waitFor();
     await newProject("Bench lamp", "Already finished");
+    await page.waitForURL(/\/add\/past/); // a finished project starts with its photos
     await page.getByLabel("Choose photos").setInputFiles(fixtures.slice(0, 2));
     await page.getByRole("button", { name: "Remove photo" }).nth(1).waitFor();
-    await save();
+    await page.getByRole("button", { name: "Save 1 day" }).click();
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await page.getByRole("button", { name: /Stage.*Done/ }).waitFor();
     // A finished project asks how it went. It can wait, and it asks by itself when you press Done.

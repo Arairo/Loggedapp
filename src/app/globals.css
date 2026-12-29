@@ -136,8 +136,21 @@
     .over-photo > .icon { margin-right: auto !important; padding: 0 !important; }
   }
 
+  /* The logo draws itself when you open the app: the built half, then the planned half, then the page. 0.9 seconds in all. */
+  .opening { display: none; }
+  [data-opening] .opening { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.25rem; background: var(--color-page); pointer-events: none; animation: opening-out .2s .7s ease-out both; }
+  .opening-solid { stroke-dasharray: 1; animation: draw .4s cubic-bezier(.3, 0, .2, 1) both; }
+  .opening-planned { opacity: .6; animation: opening-in .2s .3s ease-out backwards; }
+  .opening-name { animation: opening-in .25s .25s ease-out backwards; }
+
+  .intro { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; color: var(--color-ink); background: var(--color-page); }
+  .intro-picture { animation: opening-in .25s ease-out; }
+  @media (min-width: 40rem) and (min-height: 45rem) { .intro { width: 30rem; height: 43rem; margin: auto; border-radius: 20px; background: var(--color-raise); box-shadow: 0 12px 40px rgb(0 0 0 / .22); } .intro::backdrop { background: light-dark(rgb(21 26 24 / .45), rgb(0 0 0 / .6)); } }
+
   .draw path, .draw circle { stroke-dasharray: 1; animation: draw .9s cubic-bezier(.3, 0, .2, 1) both; }
 }
+@keyframes opening-out { to { opacity: 0; visibility: hidden; } }
+@keyframes opening-in { from { opacity: 0; } }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes wait { from { transform: scaleX(0); } to { transform: scaleX(.9); } }
 
@@ -151,6 +164,7 @@
   *, ::before, ::after, ::backdrop, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; }
 }
 @media print {
+  .opening { display: none !important; }
   @page { size: A4; margin: 14mm; }
   html, html[data-theme] { color-scheme: light; }
   html { font-size: 9.5pt; }

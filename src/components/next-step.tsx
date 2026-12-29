@@ -62,14 +62,16 @@ export function NextStep({ project, next, waiting, first, doer }: { project: str
 }
 
 /** Shown once after saving an entry, so you always know where you left off. */
-export function SavedSheet({ project, entries, next, waiting, ask }: { project: string; entries: string[]; next: string; waiting: string[]; ask: boolean }) {
+/** `past` is for older days, where what comes next is already behind you. */
+export function SavedSheet({ project, entries, next, waiting, ask: asks, past }: { project: string; entries: string[]; next: string; waiting: string[]; ask: boolean; past: boolean }) {
   const router = useRouter();
+  const ask = asks && !past;
   const [ticked, setTicked] = useState(false);
   const save = useSave(), { busy } = save;
   const close = () => router.replace(`/projects/${project}`, { scroll: false });
   const run = (work: () => Promise<string | null>) => save.run(work, close);
   return (
-    <Sheet title="Saved" onClose={close}>
+    <Sheet title={past && entries.length > 1 ? `Saved ${entries.length} entries` : "Saved"} onClose={close}>
       {ask && next && !ticked && (
         <>
           <p className="mt-1 text-soft">Did you finish this one?</p>
@@ -84,9 +86,10 @@ export function SavedSheet({ project, entries, next, waiting, ask }: { project: 
         </div>
       )}
       {!ask && <button className="btn btn-main btn-big mt-3" onClick={close}>Done</button>}
+      {past && <button className="btn mt-2.5 w-full gap-2.5" onClick={() => router.push(`/add/past?project=${project}`)}>Add past days</button>}
       <button className="btn mt-2.5 w-full gap-2.5" disabled={busy} onClick={() => ticked ? save.run(() => finishNext(project, next), () => router.push("/")) : router.push("/")}><Icon name="home" size={20} />See all projects</button>
       <div className="mt-1 flex flex-wrap items-start justify-between gap-x-4">
-        <ConfirmButton plain label="Undo this entry" question="Take this entry out again? Its words and photos go too." action={() => undoEntries(project, entries)} onDone={close} />
+        <ConfirmButton plain label={entries.length > 1 ? `Undo these ${entries.length} entries` : "Undo this entry"} question={entries.length > 1 ? "Take these entries out again? Their words and photos go too." : "Take this entry out again? Its words and photos go too."} action={() => undoEntries(project, entries)} onDone={close} />
         {ask && (!next || ticked) && <button className="act" disabled={busy} onClick={() => ticked ? run(() => finishNext(project, next)) : close()}>Skip</button>}
       </div>
       <Problem save={save} tap />

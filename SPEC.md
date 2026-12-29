@@ -8,6 +8,7 @@ It is free and starts as one person's own tool. UNITEN students come next.
 
 - **The front page** says what Logged is and what it asks for. Signed-out visitors see it at the main address.
 - Sign in with Google, or an emailed link or code. The same page makes a new account, and a short setup page follows once.
+- **Opening the app** draws the logo for under a second, once, and never holds the page back. It always opens on Home, even with no projects yet. Someone with none also gets three quick screens they can skip.
 - **Home** is every project, grouped into Building, Paused, Ideas and Done. A phone shows one group at a time. The project you worked on last is the biggest block, and the sizes take care of themselves. A plain list is one tap away.
 - **On a laptop**, opening a project moves the library into a list at the side. It can be hidden.
 - **Light or dark** follows the device until you choose.
@@ -23,7 +24,8 @@ It is free and starts as one person's own tool. UNITEN students come next.
 - **Photos can be changed**: replace, remove or add them in an entry, and change the cover from the project page. A new cover photo goes in the log too.
 - **Leftovers** are one photo and one line for the whole project, not a place for every part.
 - **My year** shows what you finished and fixed, and saves as a picture.
-- **Adding to the log** takes photos, an optional note, or both. Photo dates fill in the entry's date. Photos from several days can become one entry per day, which is how a finished project gets imported.
+- **Adding to the log** takes photos, an optional note, or both. Photo dates fill in the entry's date, and "When was this?" is always in sight so an older day can be picked. Photos from several days can become one entry per day.
+- **Add past days** is for catching up, and for adding a finished project: pick many photos, they fall into days, add a line to any of them, add days without photos, save them all at once.
 - **I made a choice** marks an entry as a decision: what you picked, why, and what else you thought about. A shared page collects them under "Why it's built this way".
 - A finished project asks **Did it work?** and **What would you do differently?** Both can wait, and both show on the shared page.
 - **Something went wrong** marks an entry as a problem. **I fixed it** adds the fix and links the two.
@@ -43,7 +45,7 @@ It is free and starts as one person's own tool. UNITEN students come next.
 
 ## Not in this version
 
-Feed, follows, comments, AI writing, supervisor sign-off, team chat, counts or rankings of who did more, push notifications, reports covering several projects, a parts-location tracker, full offline mode.
+Feed, follows, comments, AI writing, supervisor sign-off, team chat, counts or rankings of who did more, push notifications, sharing into Logged from the phone's gallery (see CLAUDE.md), reports covering several projects, a parts-location tracker, full offline mode.
 
 ## Ideas for later
 

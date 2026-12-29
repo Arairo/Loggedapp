@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
 import "./globals.css";
+import { Opening } from "@/components/opening";
+import { startOpening } from "@/lib/opening";
 import { startTheme } from "@/lib/theme";
 
 // Archivo, set slightly wide, for the logo, headings and project names. Licence: fonts/OFL.txt
@@ -21,8 +23,8 @@ export const viewport: Viewport = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={archivo.variable} suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: startTheme }} /></head>
-      <body>{children}</body>
+      <head><script dangerouslySetInnerHTML={{ __html: startTheme + ";" + startOpening }} /></head>
+      <body>{children}<Opening /></body>
     </html>
   );
 }

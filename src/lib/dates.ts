@@ -22,3 +22,12 @@ export const showFull = (day: string) => show(day, { day: "numeric", month: "lon
 export const showMonth = (day: string) => show(day, { month: "long", year: "numeric" });
 /** Oct */
 export const shortMonth = (day: string) => show(day, { month: "short" });
+
+/** WhatsApp photos and screenshots hold no date inside. Their names often do, and if not, the file itself has one. */
+export function guessDay(file: { name: string; lastModified: number }, today = toDay(new Date())) {
+  const [, y, m, d] = /(?:^|\D)(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?=\D|$)/.exec(file.name) ?? [];
+  const named = y ? toDay(new Date(+y, +m - 1, +d)) : "";
+  if (named === `${y}-${m}-${d}` && named <= today) return named;
+  const kept = toDay(new Date(file.lastModified));
+  return kept > "2000" && kept < today ? kept : null; // a photo from today needs no guess
+}
